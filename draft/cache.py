@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
@@ -101,12 +102,33 @@ CREATE TABLE IF NOT EXISTS player_items (
     role TEXT NOT NULL,
     item_id INTEGER NOT NULL,
     cnt INTEGER NOT NULL,
+    games INTEGER DEFAULT 0,        -- матчей с предметом (для винрейта)
+    wins INTEGER DEFAULT 0,         -- из них побед
     PRIMARY KEY (cid, role, item_id)
 );
+CREATE TABLE IF NOT EXISTS item_names (
+    item_id INTEGER PRIMARY KEY,
+    name TEXT DEFAULT '',
+    patch TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS personal_match_rows (
+    acc_key TEXT NOT NULL,
+    match_id TEXT NOT NULL,
+    row_json TEXT NOT NULL,         -- строка матча (или {"_skip":1} для нерейтинговых)
+    PRIMARY KEY (acc_key, match_id)
+);
+CREATE TABLE IF NOT EXISTS lolog_match_rows (
+    acc_key TEXT NOT NULL,
+    game_id TEXT NOT NULL,          -- числовой Riot gameId строкой
+    row_json TEXT NOT NULL,         -- нормализованная строка матча (+ queueId/remake)
+    PRIMARY KEY (acc_key, game_id)
+);
 CREATE TABLE IF NOT EXISTS player_champ (
-    cid INTEGER PRIMARY KEY,
+    acc_key TEXT NOT NULL,
+    cid INTEGER NOT NULL,
     games INTEGER DEFAULT 0,
-    wins INTEGER DEFAULT 0
+    wins INTEGER DEFAULT 0,
+    PRIMARY KEY (acc_key, cid)
 );
 CREATE TABLE IF NOT EXISTS runes (
     cid INTEGER NOT NULL,
@@ -116,7 +138,21 @@ CREATE TABLE IF NOT EXISTS runes (
     url TEXT DEFAULT '',
     source TEXT DEFAULT '',
     updated_at REAL,
+    win_rate REAL,                  -- винрейт руны в % (0..100), если есть
+    pick_rate REAL,                 -- популярность руны в % (0..100)
+    games INTEGER DEFAULT 0,
+    extra_json TEXT DEFAULT '',     -- малые руны страницы (JSON)
     PRIMARY KEY (cid, role)
+);
+CREATE TABLE IF NOT EXISTS player_runes (
+    acc_key TEXT NOT NULL,
+    cid INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    rune_id INTEGER NOT NULL,
+    name TEXT DEFAULT '',
+    games INTEGER NOT NULL DEFAULT 0,
+    wins INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (acc_key, cid, role, rune_id)
 );
 """
 
@@ -174,6 +210,76 @@ class Cache:
         except sqlite3.Error:
             pass
 
+        # 1.3.6: player_champ стал по-аккаунтным (acc_key) — иначе повторный
+        # синк одного аккаунта складывал его же игры второй раз. Старые базы
+        # миграцией пересобираем: строки без acc_key переносим в «_legacy».
+        try:
+            info = {r["name"] for r in
+                    self.conn.execute("PRAGMA table_info(player_champ)")}
+            if info and "acc_key" not in info:
+                self.conn.execute(
+                    "ALTER TABLE player_champ RENAME TO player_champ_old")
+                self.conn.execute(
+                    "CREATE TABLE player_champ (acc_key TEXT NOT NULL, "
+                    "cid INTEGER NOT NULL, games INTEGER DEFAULT 0, "
+                    "wins INTEGER DEFAULT 0, PRIMARY KEY (acc_key, cid))")
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO player_champ "
+                    "(acc_key, cid, games, wins) "
+                    "SELECT '_legacy', cid, games, wins FROM player_champ_old")
+                self.conn.execute("DROP TABLE player_champ_old")
+        except sqlite3.Error:
+            pass
+
+        # 1.3.6: у личных предметов появились игры/победы для винрейта
+        try:
+            info = {r["name"] for r in
+                    self.conn.execute("PRAGMA table_info(player_items)")}
+            if info and "games" not in info:
+                self.conn.execute(
+                    "ALTER TABLE player_items ADD COLUMN games INTEGER DEFAULT 0")
+            if info and "wins" not in info:
+                self.conn.execute(
+                    "ALTER TABLE player_items ADD COLUMN wins INTEGER DEFAULT 0")
+        except sqlite3.Error:
+            pass
+
+        # 1.3.8: у рун появились винрейт/пикрейт/игры (OP.GG) — старые базы
+        # без этих колонок переживают миграцию.
+        try:
+            info = {r["name"] for r in
+                    self.conn.execute("PRAGMA table_info(runes)")}
+            if info:
+                for col, ddl in (("win_rate", "REAL"), ("pick_rate", "REAL"),
+                                 ("games", "INTEGER DEFAULT 0"),
+                                 ("extra_json", "TEXT DEFAULT ''")):
+                    if col not in info:
+                        self.conn.execute(
+                            f"ALTER TABLE runes ADD COLUMN {col} {ddl}")
+        except sqlite3.Error:
+            pass
+        try:
+            self.conn.execute(
+                "CREATE TABLE IF NOT EXISTS player_runes ("
+                "acc_key TEXT NOT NULL, cid INTEGER NOT NULL, "
+                "role TEXT NOT NULL, rune_id INTEGER NOT NULL, "
+                "name TEXT DEFAULT '', games INTEGER NOT NULL DEFAULT 0, "
+                "wins INTEGER NOT NULL DEFAULT 0, "
+                "PRIMARY KEY (acc_key, cid, role, rune_id))")
+        except sqlite3.Error:
+            pass
+
+        # 1.3.6: раньше save_account каждый синк добавлял новую строку —
+        # чистим дубликаты, оставляя самую свежую запись на аккаунт.
+        try:
+            self.conn.execute(
+                "DELETE FROM player_accounts WHERE id NOT IN ("
+                "SELECT MAX(id) FROM player_accounts "
+                "GROUP BY lower(region), lower(name), lower(tag))")
+            self.conn.commit()
+        except sqlite3.Error:
+            pass
+
     # ---------- чемпионы ----------
     def save_champions(self, champs: dict) -> None:
         rows = [(c.cid, c.name, c.icon, ",".join(c.tags), c.damage)
@@ -222,6 +328,11 @@ class Cache:
             self.conn.commit()
 
     def champ_meta(self, cid: int, role: str) -> dict:
+        # Роль/ид иногда приходят не тем типом (из живого драфта my_role
+        # может оказаться не строкой) — sqlite падает InterfaceError и
+        # роняет весь refresh. Страхуем приводиением: пусто лучше падения.
+        if not isinstance(cid, int) or not isinstance(role, str) or not role:
+            return {}
         r = self.conn.execute(
             "SELECT win_rate, pick_rate, ban_rate FROM champ_meta "
             "WHERE cid=? AND role=?", (cid, role)).fetchone()
@@ -322,13 +433,39 @@ class Cache:
             (cid, role)).fetchone()
         return r["patch"] if r else None
 
+    def save_item_dictionary(self, names: dict, patch: str = "") -> None:
+        """Полный справочник id -> название предмета (Data Dragon, текущий
+        патч). Нужен для личных предметов из матчей: их id может не совпасть
+        с id из билдов op.gg, и без справочника имя было пустым."""
+        rows = []
+        for k, v in (names or {}).items():
+            try:
+                iid = int(k)
+            except (TypeError, ValueError):
+                continue
+            nm = str(v or "").strip()
+            if iid and nm:
+                rows.append((iid, nm, patch))
+        if not rows:
+            return
+        with self._lock:
+            self.conn.execute("DELETE FROM item_names")
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO item_names (item_id, name, patch) "
+                "VALUES (?,?,?)", rows)
+            self.conn.commit()
+
     def item_names(self) -> dict[int, str]:
-        """Справочник id -> название предмета (из всех собранных билдов)."""
+        """Справочник id -> название предмета: Data Dragon + собранные билды."""
         out: dict[int, str] = {}
+        for r in self.conn.execute(
+                "SELECT item_id, name FROM item_names WHERE name != ''"):
+            out[r["item_id"]] = r["name"]
         for r in self.conn.execute(
                 "SELECT DISTINCT item_id, name FROM item_builds "
                 "WHERE name IS NOT NULL AND name != ''"):
-            out[r["item_id"]] = r["name"]
+            if r["item_id"] not in out:
+                out[r["item_id"]] = r["name"]
         return out
 
     def has_items(self, cid: int, role: str) -> bool:
@@ -352,16 +489,33 @@ class Cache:
     # строятся по истории самого игрока: до трёх аккаунтов (мейн + смурфы
     # на других серверах), их матчи складываются в один агрегат по ролям.
     def save_account(self, acc: dict) -> None:
+        """Строка аккаунта — одна на Riot ID: повторный синк обновляет её,
+        а не плодит дубликаты (раньше их набегало по числу синков)."""
+        region, name = acc.get("region", ""), acc.get("name", "")
+        tag = acc.get("tag", "")
+        vals = (acc.get("url", ""), 1 if acc.get("ok") else 0,
+                acc.get("error", ""), acc.get("games", 0))
         with self._lock:
-            self.conn.execute(
-                "INSERT INTO player_accounts (region, name, tag, url, "
-                "checked_ok, last_error, games, updated_at) "
-                "VALUES (?,?,?,?,?,?,?,?)",
-                (acc.get("region", ""), acc.get("name", ""),
-                 acc.get("tag", ""), acc.get("url", ""),
-                 1 if acc.get("ok") else 0,
-                 acc.get("error", ""), acc.get("games", 0),
-                 time.time()))
+            rows = self.conn.execute(
+                "SELECT id FROM player_accounts WHERE lower(region)=lower(?) "
+                "AND lower(name)=lower(?) AND lower(tag)=lower(?) "
+                "ORDER BY id DESC", (region, name, tag)).fetchall()
+            if rows:
+                keep = rows[0]["id"]
+                self.conn.execute(
+                    "UPDATE player_accounts SET region=?, name=?, tag=?, "
+                    "url=?, checked_ok=?, last_error=?, games=?, updated_at=? "
+                    "WHERE id=?", (region, name, tag, *vals, time.time(), keep))
+                if len(rows) > 1:
+                    self.conn.executemany(
+                        "DELETE FROM player_accounts WHERE id=?",
+                        [(r["id"],) for r in rows[1:]])
+            else:
+                self.conn.execute(
+                    "INSERT INTO player_accounts (region, name, tag, url, "
+                    "checked_ok, last_error, games, updated_at) "
+                    "VALUES (?,?,?,?,?,?,?,?)",
+                    (region, name, tag, *vals, time.time()))
             self.conn.commit()
 
     def accounts(self) -> list[dict]:
@@ -382,6 +536,14 @@ class Cache:
                 key = _acc_key(acc["region"], acc["name"], acc["tag"])
                 self.conn.execute(
                     "DELETE FROM player_matchup WHERE acc_key=?", (key,))
+                try:
+                    self.conn.execute(
+                        "DELETE FROM lolog_match_rows WHERE acc_key=?", (key,))
+                    self.conn.execute(
+                        "DELETE FROM personal_match_rows WHERE acc_key=?",
+                        (key,))
+                except sqlite3.Error:
+                    pass
             self.conn.execute("DELETE FROM player_accounts WHERE id=?",
                               (acc_id,))
             self.conn.commit()
@@ -407,6 +569,65 @@ class Cache:
                 "WHERE region=? AND name=? AND tag=?",
                 (len(rows), time.time(), acc.get("region", ""),
                  acc.get("name", ""), acc.get("tag", "")))
+            self.conn.commit()
+
+    def personal_match_rows(self, acc: dict) -> dict:
+        """Кэш разобранных матчей аккаунта: {match_id: строка или {"_skip":1}}.
+
+        Нужен, чтобы повторный синк не тянул заново по 100 деталей матчей
+        (Blitz отдаёт каждую отдельным запросом) — докачиваются только новые.
+        """
+        key = _acc_key(acc.get("region", ""), acc.get("name", ""),
+                       acc.get("tag", ""))
+        out: dict = {}
+        for r in self.conn.execute(
+                "SELECT match_id, row_json FROM personal_match_rows "
+                "WHERE acc_key=?", (key,)):
+            try:
+                out[r["match_id"]] = json.loads(r["row_json"])
+            except (TypeError, ValueError):
+                continue
+        return out
+
+    def save_personal_match_rows(self, acc: dict, rows: dict) -> None:
+        key = _acc_key(acc.get("region", ""), acc.get("name", ""),
+                       acc.get("tag", ""))
+        with self._lock:
+            self.conn.execute(
+                "DELETE FROM personal_match_rows WHERE acc_key=?", (key,))
+            self.conn.executemany(
+                "INSERT INTO personal_match_rows (acc_key, match_id, row_json) "
+                "VALUES (?,?,?)",
+                [(key, str(mid), json.dumps(row, ensure_ascii=False))
+                 for mid, row in rows.items()])
+            self.conn.commit()
+
+    # --- полная история LeagueOfGraphs (см. draft/lolog_personal.py) ---
+    def lolog_rows(self, acc: dict) -> dict:
+        """Кэш разобранных матчей LeagueOfGraphs: {game_id: строка}."""
+        key = _acc_key(acc.get("region", ""), acc.get("name", ""),
+                       acc.get("tag", ""))
+        out: dict = {}
+        for r in self.conn.execute(
+                "SELECT game_id, row_json FROM lolog_match_rows "
+                "WHERE acc_key=?", (key,)):
+            try:
+                out[r["game_id"]] = json.loads(r["row_json"])
+            except (TypeError, ValueError):
+                continue
+        return out
+
+    def save_lolog_rows(self, acc: dict, rows: dict) -> None:
+        key = _acc_key(acc.get("region", ""), acc.get("name", ""),
+                       acc.get("tag", ""))
+        with self._lock:
+            self.conn.execute(
+                "DELETE FROM lolog_match_rows WHERE acc_key=?", (key,))
+            self.conn.executemany(
+                "INSERT INTO lolog_match_rows (acc_key, game_id, row_json) "
+                "VALUES (?,?,?)",
+                [(key, str(gid), json.dumps(row, ensure_ascii=False))
+                 for gid, row in rows.items()])
             self.conn.commit()
 
     def player_losses(self, role: str = "",
@@ -462,25 +683,29 @@ class Cache:
         ровно те «большие», которые просили в сводке.
         """
         rows = self.conn.execute(
-            "SELECT item_id, cnt FROM player_items WHERE cid=? AND role IN (?,?) "
+            "SELECT item_id, cnt, games, wins FROM player_items "
+            "WHERE cid=? AND role IN (?,?) "
             "ORDER BY cnt DESC LIMIT 60", (cid, role, "any")).fetchall()
         out = []
         for r in rows:
             if big_only and not self.is_big_item(r["item_id"]):
                 continue
-            out.append({"item_id": r["item_id"], "cnt": r["cnt"]})
+            out.append({"item_id": r["item_id"], "cnt": r["cnt"],
+                        "games": r["games"] or 0, "wins": r["wins"] or 0})
             if len(out) >= limit:
                 break
         return out
 
     def player_boots(self, cid: int, role: str) -> dict | None:
         row = self.conn.execute(
-            "SELECT item_id, SUM(cnt) n FROM player_items "
+            "SELECT item_id, SUM(cnt) n, SUM(games) g, SUM(wins) w "
+            "FROM player_items "
             "WHERE cid=? AND role IN (?,?) GROUP BY item_id "
             "ORDER BY n DESC LIMIT 12", (cid, role, "any")).fetchall()
         for r in row:
             if self.is_boots(r["item_id"]):
-                return {"item_id": r["item_id"], "cnt": r["n"]}
+                return {"item_id": r["item_id"], "cnt": r["n"],
+                        "games": int(r["g"] or 0), "wins": int(r["w"] or 0)}
         return None
 
     def rival_items(self, cid: int, role: str, limit: int = 3
@@ -518,38 +743,104 @@ class Cache:
     # ---------- руны ----------
     def save_rune(self, cid: int, role: str, rune: dict,
                   source: str = "lolalytics") -> None:
+        extra = rune.get("extra") or {}
+        extra_txt = json.dumps(extra, ensure_ascii=False) if extra else ""
         with self._lock:
             self.conn.execute(
                 "INSERT OR REPLACE INTO runes (cid, role, rune_id, name, "
-                "url, source, updated_at) VALUES (?,?,?,?,?,?,?)",
+                "url, source, updated_at, win_rate, pick_rate, games, "
+                "extra_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (cid, role, rune.get("rune_id", 0), rune.get("name", ""),
-                 rune.get("url", ""), source, time.time()))
+                 rune.get("url", ""), rune.get("source") or source,
+                 time.time(), rune.get("win_rate"), rune.get("pick_rate"),
+                 int(rune.get("games") or 0), extra_txt))
             self.conn.commit()
 
     def rune(self, cid: int, role: str) -> dict | None:
         r = self.conn.execute(
-            "SELECT rune_id, name, url, source FROM runes "
-            "WHERE cid=? AND role=?", (cid, role)).fetchone()
+            "SELECT rune_id, name, url, source, win_rate, pick_rate, games, "
+            "extra_json, updated_at FROM runes WHERE cid=? AND role=?",
+            (cid, role)).fetchone()
         if r:
-            return dict(r)
-        # роль не совпала — берём ближайшую соседнюю, молчать хуже
+            d = dict(r)
+            try:
+                d["extra"] = json.loads(d.get("extra_json") or "{}") or {}
+            except (TypeError, ValueError):
+                d["extra"] = {}
+            d.pop("extra_json", None)
+            return d
+        # Руну с чужой роли не подсовываем: Grasp для лесного Шена — бред.
+        # Нет руны для этой роли — пусть лучше будет «нет данных».
+        return None
+
+    # ---------- личные руны (по аккаунтам, из истории матчей) ----------
+    def save_player_runes(self, acc: dict, rows: list) -> None:
+        """Пересобирает личные руны аккаунта из его отобранных матчей."""
+        from . import ugg
+        key = _acc_key(acc["region"], acc["name"], acc["tag"])
+        packs = ugg.personal_runes(rows)
+        flat = []
+        for (cid, ugg_role), runes in packs.items():
+            role = ugg.UGG_TO_ROLE.get(ugg_role, "any")
+            for r in runes:
+                flat.append((key, int(cid), role, int(r["rune_id"]),
+                             r.get("name") or "", int(r["games"]),
+                             int(r["wins"])))
+        with self._lock:
+            self.conn.execute("DELETE FROM player_runes WHERE acc_key=?",
+                              (key,))
+            if flat:
+                self.conn.executemany(
+                    "INSERT OR REPLACE INTO player_runes "
+                    "(acc_key, cid, role, rune_id, name, games, wins) "
+                    "VALUES (?,?,?,?,?,?,?)", flat)
+            self.conn.commit()
+        # если таблицы ещё нет (старая база без миграции) — создаём и пробуем
+        # ещё раз; ошибки не роняют синк личной истории
+
+    def player_runes(self, cid: int, role: str) -> list[dict]:
+        """Мои главные руны на чемпионе и роли: [{rune_id, name, games, wins}]."""
+        rows = self.conn.execute(
+            "SELECT rune_id, MAX(name) name, SUM(games) games, "
+            "SUM(wins) wins FROM player_runes "
+            "WHERE cid=? AND role IN (?,?) "
+            "GROUP BY rune_id ORDER BY games DESC, wins DESC, rune_id",
+            (cid, role, "any")).fetchall()
+        return [{"rune_id": r["rune_id"], "name": r["name"] or "",
+                 "games": int(r["games"] or 0), "wins": int(r["wins"] or 0)}
+                for r in rows]
+
+    def player_champ_games(self, cid: int, role: str) -> int:
+        """Сколько моих матчей на чемпионе и роли посчитано в профиле.
+
+        Сумма игр по всем рунам = числу матчей (в каждом матче ровно одна
+        главная руна), агрегируется по всем аккаунтам. Используется в
+        подписи «профиль (N игр)» в сводке и «мои (N игр)» в билде пика."""
         r = self.conn.execute(
-            "SELECT rune_id, name, url, source FROM runes "
-            "WHERE cid=? LIMIT 1", (cid,)).fetchone()
-        return dict(r) if r else None
+            "SELECT COALESCE(SUM(games), 0) g FROM player_runes "
+            "WHERE cid=? AND role IN (?,?)",
+            (cid, role, "any")).fetchone()
+        return int(r["g"] or 0) if r else 0
 
     def save_player_items(self, cid: int, role: str, items: list) -> None:
         with self._lock:
             self.conn.execute(
                 "DELETE FROM player_items WHERE cid=? AND role=?", (cid, role))
             self.conn.executemany(
-                "INSERT INTO player_items (cid, role, item_id, cnt) "
-                "VALUES (?,?,?,?)",
-                [(cid, role, i["item_id"], i["cnt"]) for i in items])
+                "INSERT INTO player_items "
+                "(cid, role, item_id, cnt, games, wins) VALUES (?,?,?,?,?,?)",
+                [(cid, role, i["item_id"], i["cnt"],
+                  int(i.get("games") or 0), int(i.get("wins") or 0))
+                 for i in items])
             self.conn.commit()
 
-    def save_player_champ(self, stats: list) -> None:
-        """Сводка по чемпионам игрока: сколько игр и побед суммарно."""
+    def save_player_champ(self, acc: dict, stats: list) -> None:
+        """Сводка игрока по чемпионам: игры и победы ЗАМЕНЯЮТ прошлые цифры
+        этого аккаунта, но складываются с другими аккаунтами (мейн + смурф).
+        Иначе каждый новый синк одного профиля удваивал бы его же счёт.
+        """
+        key = _acc_key(acc.get("region", ""), acc.get("name", ""),
+                       acc.get("tag", ""))
         agg: dict[int, dict] = {}
         for row in stats:
             cid = row.get("championId")
@@ -559,18 +850,20 @@ class Cache:
             slot["games"] += int(row.get("totalMatches") or 0)
             slot["wins"] += int(row.get("wins") or 0)
         with self._lock:
+            self.conn.execute("DELETE FROM player_champ WHERE acc_key=?",
+                              (key,))
             for cid, v in agg.items():
                 self.conn.execute(
-                    "INSERT INTO player_champ (cid, games, wins) VALUES (?,?,?) "
-                    "ON CONFLICT(cid) DO UPDATE SET "
-                    "games=games+excluded.games, wins=wins+excluded.wins",
-                    (cid, v["games"], v["wins"]))
+                    "INSERT INTO player_champ (acc_key, cid, games, wins) "
+                    "VALUES (?,?,?,?)", (key, cid, v["games"], v["wins"]))
             self.conn.commit()
 
     def player_champ(self) -> dict[int, dict]:
-        out = {}
-        for r in self.conn.execute("SELECT cid, games, wins FROM player_champ"):
-            out[r["cid"]] = {"games": r["games"], "wins": r["wins"]}
+        out: dict[int, dict] = {}
+        for r in self.conn.execute(
+                "SELECT cid, SUM(games) g, SUM(wins) w FROM player_champ "
+                "GROUP BY cid"):
+            out[r["cid"]] = {"games": r["g"], "wins": r["w"]}
         return out
 
     def player_data_stale(self, max_age_h: float = 12.0) -> bool:
@@ -639,7 +932,14 @@ class Cache:
             return True
         if (time.time() - (r["updated_at"] or 0)) > max_age_h * 3600:
             return True
-        return bool(patch) and bool(r["patch"]) and r["patch"] != patch
+        # «16.24» и «16.24.1» — один и тот же патч: lolalytics отдаёт
+        # укороченную версию, Data Dragon — полную.
+        if patch and r["patch"]:
+            a, b = str(r["patch"]), str(patch)
+            if a != b and not a.startswith(b + ".") \
+                    and not b.startswith(a + "."):
+                return True
+        return False
 
     # ---------- 1.3: пре-драфт сводка по пулу ----------
     def pool_common_items(self, cids, role: str, limit: int = 3) -> list[dict]:

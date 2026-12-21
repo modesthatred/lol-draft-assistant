@@ -19,9 +19,40 @@ from __future__ import annotations
 import time
 
 from . import champions as ch
+from . import net
 from . import opgg
+from . import ugg
 from .cache import Cache
 from .settings import ALL_ROLES, Config
+
+DD_ITEMS = ("https://ddragon.leagueoflegends.com/cdn/{v}/data/en_US/"
+            "item.json")
+
+
+def sync_item_dictionary(cache: Cache, ver: str, *,
+                         force: bool = False) -> bool:
+    """Обновляет справочник id -> название предметов из Data Dragon.
+
+    Нужен для личных предметов из матчей: id из истории игрока (Hollow
+    Radiance, Farsight Alteration и пр.) могут не встречаться в билдах
+    op.gg, и тогда в сводке вместо названия была пустота. Тянем один раз
+    на патч (или по force)."""
+    ver = str(ver or "").strip()
+    if not ver:
+        return False
+    if not force and cache.get_state("item_dict_patch") == ver and \
+            cache.item_names():
+        return False
+    data = net.get_json(DD_ITEMS.format(v=ver), timeout=25)
+    items = (data or {}).get("data") or {}
+    names = {int(k): str(v.get("name") or "")
+             for k, v in items.items()
+             if str(k).isdigit() and isinstance(v, dict) and v.get("name")}
+    if not names:
+        return False
+    cache.save_item_dictionary(names, patch=ver)
+    cache.set_state("item_dict_patch", ver)
+    return True
 
 
 class SyncReport:
@@ -49,18 +80,27 @@ class SyncReport:
 
 def sync(config: Config, cache: Cache, *, force: bool = False,
          progress=None, want_items: bool = True,
-         draft_active=None) -> SyncReport:
+         draft_active=None, extended: bool = True) -> SyncReport:
     """Синхронизация данных с OP.GG.
 
     draft_active — вызываемый () -> bool: идёт ли сейчас драфт. Расширенный
     проход (сотни запросов) в это время недопустим, его прерывают/пропускают
     и догружают при следующем запуске.
+
+    extended=False — не запускать долгий проход «все чемпионы роли» (сотни
+    запросов OP.GG): при автозапуске после долгого перерыва он грузит
+    программу на десятки минут. Расширенный набор догружается вручную
+    (`--sync`).
     """
     report = SyncReport()
     champs, ver = ch.load_champions()
     if champs:
         cache.save_champions(champs)
     report.patch = ver
+    try:
+        sync_item_dictionary(cache, ver, force=force)
+    except Exception as e:                          # noqa: BLE001
+        report.warnings.append(f"справочник предметов: {e}")
     index = ch.build_index(champs)
 
     role = config.role
@@ -173,8 +213,8 @@ def sync(config: Config, cache: Cache, *, force: bool = False,
                          and cache.get_state("patch") !=
                          cache.get_state("patch_seen"))
     want_all = config.sync.get("all_champions", True)
-    if want_all and (cache.all_meta_stale(role, ttl_all) or
-                     (force and patch_changed)):
+    if extended and want_all and (cache.all_meta_stale(role, ttl_all) or
+                                  (force and patch_changed)):
         drafting = draft_active() if draft_active is not None else False
         if drafting:
             # Сотни запросов посреди драфта недопустимы: оверлей и так
@@ -292,75 +332,119 @@ def sync_personal(config: Config, cache: Cache, *, progress=None,
 
     if want_ugg and progress:
         progress(f"личная история: {len(accounts)} акк…")
+    all_rows: list = []
     for acc in accounts:
         if not want_ugg:
             break
         try:
-            from . import ugg
-            check = ugg.check_profile(acc["region"], acc["name"], acc["tag"])
-            if not check.get("ok"):
-                cache.save_account({**acc, "ok": False,
-                                    "error": check.get("error", "")})
-                failed.append(f"{acc['name']}: {check.get('error', '?')}")
-                continue
-            rows = ugg.matches(acc["region"], acc["name"], acc["tag"],
-                               pages=int(config.sync.get(
-                                   "personal_pages", 3)))
-            cache.save_account({**acc, "ok": True,
-                                "games": len(rows),
-                                "url": ugg.profile_url(acc["region"],
-                                                       acc["name"],
-                                                       acc["tag"])})
+            from . import blitz_personal, lolog_personal
+            min_games = int(config.sync.get("personal_matches", 100))
+            rows = None
+            # 1) Основная история — LeagueOfGraphs: без лимита в 100 матчей,
+            #    отдаёт весь сезон (и прошлый, если в текущем мало игр).
+            #    Повторный синк докачивает только новые страницы из кэша.
+            if lolog_personal.lolog_id(acc):
+                try:
+                    rows, _info = lolog_personal.sync_account(
+                        acc, cache, min_games=min_games, progress=progress)
+                except Exception:                    # noqa: BLE001
+                    rows = None
+            # 2) Фолбэк — Blitz (100 последних матчей), если для аккаунта нет
+            #    lolog_id или LeagueOfGraphs не ответил.
+            if rows is None:
+                cached_rows = cache.personal_match_rows(acc)
+                rows = blitz_personal.matches(
+                    acc["region"], acc["name"], acc["tag"],
+                    limit=min_games, row_cache=cached_rows)
+                cache.save_personal_match_rows(acc, cached_rows)
+            cache.save_account({**acc, "ok": True, "games": len(rows),
+                                "url": blitz_personal.profile_url(
+                                    acc["region"], acc["name"], acc["tag"])})
             cache.save_player_matches(acc, rows)
-            # личные предметы: агрегируем выигранные сборки по чемпиону/роли
-            for champ_id, pack in ugg.personal_items(rows).items():
-                role = ugg.UGG_TO_ROLE.get(pack["role"], "")
-                if role:
-                    cache.save_player_items(
-                        champ_id, role,
-                        [{"item_id": i, "cnt": n} for i, n in pack["items"]])
-            # сводка «сколько игр/побед» по чемпионам профиля
-            try:
-                stats = ugg.champion_stats(acc["region"], acc["name"],
-                                           acc["tag"])
-                cache.save_player_champ(stats)
-            except Exception:                        # noqa: BLE001
-                pass
+            cache.save_player_runes(acc, rows)
+            all_rows.extend(rows)
             ok.append(f"{acc['name']}: {len(rows)} матчей")
         except Exception as e:                       # noqa: BLE001
+            cache.save_account({**acc, "ok": False,
+                                "error": f"история: {e}"[:160]})
             failed.append(f"{acc['name']}: {e}")
         time.sleep(0.4)
+    # Личные предметы считаем по ВСЕМ аккаунтам сразу: раньше таблица
+    # player_items перезаписывалась на каждом аккаунте, и статистика
+    # смёрфа (последнего в списке) затирала игры основы.
+    if all_rows:
+        for champ_id, pack in ugg.personal_items(all_rows).items():
+            role = ugg.UGG_TO_ROLE.get(pack["role"], "")
+            if role:
+                cache.save_player_items(
+                    champ_id, role,
+                    [{"item_id": i, "cnt": g, "games": g, "wins": w}
+                     for i, g, w in pack["items"]])
 
     if want_lol and progress:
         progress("мета-предметы lolalytics…")
     from . import champions as ch_mod
     from . import lolalytics
     champs, ver = ch_mod.load_champions()
+    try:
+        sync_item_dictionary(cache, ver)
+    except Exception as e:                          # noqa: BLE001
+        failed.append(f"справочник предметов: {e}")
     index = ch_mod.build_index(champs)
-    for entry in config.pool:
-        name = entry if isinstance(entry, str) else entry.get("name", "")
+    # 1.3.8: мета-предметы и руны тянем для ВСЕХ ролевых пулов и строго под
+    # роль пула. Раньше цикл шёл по config.pool (только ручная роль), а роль
+    # бралась из counter_role (для Шена это «top») — и лесной Шен оставался
+    # без руны, хотя на op.gg/lolalytics она есть.
+    role_order = [config.role] + [r for r in ALL_ROLES if r != config.role]
+    seen_pairs: set[tuple[str, str]] = set()
+    pool_jobs: list[tuple[str, str]] = []
+    for pool_role in role_order:
+        for entry in (config.pools.get(pool_role) or []):
+            pname = entry if isinstance(entry, str) else entry.get("name", "")
+            pname = str(pname or "").strip()
+            key = (pool_role, pname.lower())
+            if not pname or key in seen_pairs:
+                continue
+            seen_pairs.add(key)
+            pool_jobs.append((pool_role, pname))
+    for role, name in pool_jobs:
         cid = ch_mod.resolve(name, index)
         if cid is None:
             continue
-        role = cache.counter_role(cid) or config.role
         if cache.meta_items_stale(cid, role, ttl, ver):
             try:
                 build = lolalytics.fetch_build(name, role,
                                                opgg.slug_candidates)
             except Exception as e:                   # noqa: BLE001
                 failed.append(f"{name}: lolalytics: {e}")
-                continue
-            cache.save_meta_items(cid, role, build["core"], build["patch"])
-            ok.append(f"{name}: билд {role}")
-            time.sleep(0.3)
-        # главная руна по линии — «одна большая», к предметам липнет
-        if cache.rune(cid, role) is None:
+            else:
+                cache.save_meta_items(cid, role, build["core"],
+                                      build["patch"])
+                ok.append(f"{name}: билд {role}")
+                time.sleep(0.3)
+        # главная руна по линии (keystone): рекомендуемая мета — с OP.GG
+        # (там есть винрейт и популярность), запасной путь — lolalytics.
+        rune = cache.rune(cid, role)
+        rune_old = (rune is None or rune.get("source") != "opgg"
+                    or (time.time() - float(rune.get("updated_at") or 0))
+                    > ttl * 3600)
+        if rune_old:
+            saved_rune = False
             try:
-                rune = lolalytics.fetch_runes(name, role,
-                                              opgg.slug_candidates)
-                cache.save_rune(cid, role, rune)
-                ok.append(f"{name}: руна {rune['name']}")
+                rune_new, _rslug = opgg.fetch_runes(name, role)
+                cache.save_rune(cid, role, rune_new, source="opgg")
+                ok.append(f"{name}: руна {rune_new['name']} ({role})")
+                saved_rune = True
             except Exception as e:                   # noqa: BLE001
-                failed.append(f"{name}: руна lolalytics: {e}")
+                failed.append(f"{name}: руны opgg: {e}")
+            if not saved_rune and rune is None:
+                try:
+                    rune_la = lolalytics.fetch_runes(
+                        name, role, opgg.slug_candidates)
+                    cache.save_rune(cid, role, rune_la,
+                                    source="lolalytics")
+                    ok.append(f"{name}: руна {rune_la['name']} ({role})")
+                except Exception as e:               # noqa: BLE001
+                    failed.append(f"{name}: руна lolalytics: {e}")
             time.sleep(0.3)
     return ok, failed

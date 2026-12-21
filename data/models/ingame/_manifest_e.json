@@ -1,0 +1,1158 @@
+[
+ {
+  "name": "Riven",
+  "cid": 92,
+  "key": "riven",
+  "file": "riven.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0092/ability_0092_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   720,
+   140,
+   900,
+   300
+  ],
+  "out_size": [
+   169,
+   150
+  ],
+  "foot": [
+   0.472,
+   0.85
+  ],
+  "body": [
+   0.233,
+   0.194,
+   0.711,
+   0.856
+  ],
+  "notes": "P1 opening; Riven (white hair, rune sword) top-right, clean walking stance, full body, no FX"
+ },
+ {
+  "name": "Rumble",
+  "cid": 68,
+  "key": "rumble",
+  "file": "rumble.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0068/ability_0068_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   690,
+   140,
+   910,
+   350
+  ],
+  "out_size": [
+   157,
+   150
+  ],
+  "foot": [
+   0.414,
+   0.762
+  ],
+  "body": [
+   0.145,
+   0.143,
+   0.827,
+   0.81
+  ],
+  "notes": "P1 opening; Rumble in mech top-right, clean idle stance, full body, no FX"
+ },
+ {
+  "name": "Ryze",
+  "cid": 13,
+  "key": "ryze",
+  "file": "ryze.png",
+  "slot": "Q1",
+  "timestamp": 0.6,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0013/ability_0013_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   738,
+   150,
+   928,
+   330
+  ],
+  "out_size": [
+   158,
+   150
+  ],
+  "foot": [
+   0.389,
+   0.822
+  ],
+  "body": [
+   0.284,
+   0.133,
+   0.716,
+   0.828
+  ],
+  "notes": "Q1 opening; Ryze (purple skin, scroll) top-right, clean walking stance, no FX; target bottom-left out of crop"
+ },
+ {
+  "name": "Samira",
+  "cid": 360,
+  "key": "samira",
+  "file": "samira.png",
+  "slot": "Q1",
+  "timestamp": 0.4,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0360/ability_0360_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   750,
+   198,
+   930,
+   368
+  ],
+  "out_size": [
+   159,
+   150
+  ],
+  "foot": [
+   0.522,
+   0.765
+  ],
+  "body": [
+   0.261,
+   0.176,
+   0.717,
+   0.765
+  ],
+  "notes": "Q1 opening; Samira top-right standing idle, sword/gun visible, no FX; target dummy bottom-left out of crop"
+ },
+ {
+  "name": "Sett",
+  "cid": 875,
+  "key": "sett",
+  "file": "sett.png",
+  "slot": "Q1",
+  "timestamp": 0.4,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0875/ability_0875_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   676,
+   150,
+   846,
+   320
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.529,
+   0.753
+  ],
+  "body": [
+   0.3,
+   0.182,
+   0.729,
+   0.759
+  ],
+  "notes": "Q1 opening; Sett top-right standing idle, clean, full body, no FX"
+ },
+ {
+  "name": "Singed",
+  "cid": 27,
+  "key": "singed",
+  "file": "singed.png",
+  "slot": "E1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0027/ability_0027_E1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   705,
+   162,
+   885,
+   342
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.444,
+   0.85
+  ],
+  "body": [
+   0.289,
+   0.139,
+   0.717,
+   0.861
+  ],
+  "notes": "E1 opening; Singed top-right standing idle, spiked shield/purple canister is part of base model, clean, full body"
+ },
+ {
+  "name": "Sion",
+  "cid": 14,
+  "key": "sion",
+  "file": "sion.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0014/ability_0014_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   700,
+   142,
+   970,
+   352
+  ],
+  "out_size": [
+   193,
+   150
+  ],
+  "foot": [
+   0.437,
+   0.833
+  ],
+  "body": [
+   0.152,
+   0.162,
+   0.852,
+   0.838
+  ],
+  "notes": "P1 opening; Sion top-right idle stance with axe, clean, full body"
+ },
+ {
+  "name": "Sivir",
+  "cid": 15,
+  "key": "sivir",
+  "file": "sivir.png",
+  "slot": "Q1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0015/ability_0015_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   794,
+   138,
+   994,
+   328
+  ],
+  "out_size": [
+   158,
+   150
+  ],
+  "foot": [
+   0.34,
+   0.726
+  ],
+  "body": [
+   0.225,
+   0.253,
+   0.77,
+   0.742
+  ],
+  "notes": "Q1 opening; Sivir top-right standing idle with gold crossblade, hair/armor and full body clearly visible, clean, no FX; other units out of crop"
+ },
+ {
+  "name": "Skarner",
+  "cid": 72,
+  "key": "skarner",
+  "file": "skarner.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0072/ability_0072_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   515,
+   110,
+   795,
+   390
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.507,
+   0.857
+  ],
+  "body": [
+   0.261,
+   0.125,
+   0.754,
+   0.882
+  ],
+  "notes": "P1 opening; Skarner top center, idle top-down view, full crystal body/pincers, clean; second creature out of crop"
+ },
+ {
+  "name": "Swain",
+  "cid": 50,
+  "key": "swain",
+  "file": "swain.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0050/ability_0050_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   754,
+   140,
+   934,
+   310
+  ],
+  "out_size": [
+   159,
+   150
+  ],
+  "foot": [
+   0.494,
+   0.718
+  ],
+  "body": [
+   0.239,
+   0.094,
+   0.778,
+   0.753
+  ],
+  "notes": "P1 opening; Swain top-right standing idle with cloak, clean, full body; enemy bottom-left out of crop"
+ },
+ {
+  "name": "Sylas",
+  "cid": 517,
+  "key": "sylas",
+  "file": "sylas.png",
+  "slot": "P1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0517/ability_0517_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   505,
+   340,
+   735,
+   560
+  ],
+  "out_size": [
+   157,
+   150
+  ],
+  "foot": [
+   0.5,
+   0.809
+  ],
+  "body": [
+   0.23,
+   0.136,
+   0.757,
+   0.891
+  ],
+  "notes": "P1 opening; Sylas (shirtless, chains) bottom-left standing idle, clean; Jarvan top-right out of crop"
+ },
+ {
+  "name": "Syndra",
+  "cid": 134,
+  "key": "syndra",
+  "file": "syndra.png",
+  "slot": "P1",
+  "timestamp": 0.1,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0134/ability_0134_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   769,
+   43,
+   989,
+   263
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.395,
+   0.864
+  ],
+  "body": [
+   0.305,
+   0.359,
+   0.618,
+   0.873
+  ],
+  "notes": "P1 opening; Syndra top-right idle with her 3 standard dark orbs, clean; target bottom-left out of crop"
+ },
+ {
+  "name": "Tristana",
+  "cid": 18,
+  "key": "tristana",
+  "file": "tristana.png",
+  "slot": "W1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0018/ability_0018_W1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   787,
+   112,
+   937,
+   262
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.487,
+   0.76
+  ],
+  "body": [
+   0.2,
+   0.22,
+   0.8,
+   0.773
+  ],
+  "notes": "W1 opening; Tristana top-right idle holding cannon, clean, no FX; green target out of crop"
+ },
+ {
+  "name": "Tryndamere",
+  "cid": 23,
+  "key": "tryndamere",
+  "file": "tryndamere.png",
+  "slot": "Q1",
+  "timestamp": 2.33,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0023/ability_0023_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   798,
+   128,
+   978,
+   298
+  ],
+  "out_size": [
+   159,
+   150
+  ],
+  "foot": [
+   0.42,
+   0.88
+  ],
+  "body": [
+   0.2,
+   0.12,
+   0.72,
+   0.92
+  ],
+  "notes": "Q1 idle after heal: horned helmet, black hair, bare arm, huge curved blade on back; enemy in P1 is NOT Tryndamere"
+ },
+ {
+  "name": "Twisted Fate",
+  "cid": 4,
+  "key": "twistedfate",
+  "file": "twistedfate.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0004/ability_0004_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   704,
+   166,
+   884,
+   346
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.506,
+   0.844
+  ],
+  "body": [
+   0.278,
+   0.133,
+   0.672,
+   0.867
+  ],
+  "notes": "P1 opening; Twisted Fate top-right standing idle with coat/hat and glowing card, clean; minions out of crop"
+ },
+ {
+  "name": "Twitch",
+  "cid": 29,
+  "key": "twitch",
+  "file": "twitch.png",
+  "slot": "Q1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0029/ability_0029_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   775,
+   184,
+   915,
+   324
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.536,
+   0.8
+  ],
+  "body": [
+   0.15,
+   0.171,
+   0.821,
+   0.829
+  ],
+  "notes": "Q1 opening; Twitch top-right idle with crossbow, clean, no projectile FX; target bottom-left out of crop"
+ },
+ {
+  "name": "Urgot",
+  "cid": 6,
+  "key": "urgot",
+  "file": "urgot.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0006/ability_0006_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   660,
+   173,
+   900,
+   393
+  ],
+  "out_size": [
+   164,
+   150
+  ],
+  "foot": [
+   0.521,
+   0.814
+  ],
+  "body": [
+   0.138,
+   0.141,
+   0.875,
+   0.868
+  ],
+  "notes": "P1 opening; Urgot top-right idle, full mech body, clean, no FX; enemy bottom-left out of crop"
+ },
+ {
+  "name": "Varus",
+  "cid": 110,
+  "key": "varus",
+  "file": "varus.png",
+  "slot": "Q1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0110/ability_0110_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   766,
+   151,
+   946,
+   331
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.4,
+   0.8
+  ],
+  "body": [
+   0.278,
+   0.183,
+   0.717,
+   0.811
+  ],
+  "notes": "Q1 opening; Varus top-right standing idle with bow, clean, no projectile FX; minions out of crop"
+ },
+ {
+  "name": "Vayne",
+  "cid": 67,
+  "key": "vayne",
+  "file": "vayne.png",
+  "slot": "W1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0067/ability_0067_W1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   775,
+   174,
+   945,
+   344
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.371,
+   0.765
+  ],
+  "body": [
+   0.253,
+   0.2,
+   0.718,
+   0.794
+  ],
+  "notes": "W1 opening; Vayne top-right walking with crossbow, clean, no spell FX (small selection ring under feet); target out of crop"
+ },
+ {
+  "name": "Veigar",
+  "cid": 45,
+  "key": "veigar",
+  "file": "veigar.png",
+  "slot": "P1",
+  "timestamp": 7.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0045/ability_0045_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   754,
+   204,
+   894,
+   344
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.5,
+   0.807
+  ],
+  "body": [
+   0.236,
+   0.171,
+   0.757,
+   0.829
+  ],
+  "notes": "P1 mid clip; Veigar top-right idle with staff, clean; target out of crop"
+ },
+ {
+  "name": "Vex",
+  "cid": 711,
+  "key": "vex",
+  "file": "vex.png",
+  "slot": "Q1",
+  "timestamp": 0.0,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0711/ability_0711_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   508,
+   474,
+   646,
+   590
+  ],
+  "out_size": [
+   178,
+   150
+  ],
+  "foot": [
+   0.46,
+   0.81
+  ],
+  "body": [
+   0.16,
+   0.19,
+   0.78,
+   0.88
+  ],
+  "notes": "Q1@0.0: Vex (dark indigo yordle, big ears, cyan eyes, magenta paws) idle before casting Q at the blue creature"
+ },
+ {
+  "name": "Viktor",
+  "cid": 112,
+  "key": "viktor",
+  "file": "viktor.png",
+  "slot": "P1",
+  "timestamp": 0.75,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0112/ability_0112_P1.mp4",
+  "source_size": [
+   1920,
+   1080
+  ],
+  "crop": [
+   821,
+   199,
+   1161,
+   539
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.512,
+   0.824
+  ],
+  "body": [
+   0.259,
+   0.165,
+   0.741,
+   0.832
+  ],
+  "notes": "P1 opening; Viktor top-center standing idle with staff and third arm, clean 1080p source; HUD/target out of crop"
+ },
+ {
+  "name": "Vladimir",
+  "cid": 8,
+  "key": "vladimir",
+  "file": "vladimir.png",
+  "slot": "W1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0008/ability_0008_W1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   732,
+   163,
+   902,
+   333
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.435,
+   0.688
+  ],
+  "body": [
+   0.253,
+   0.218,
+   0.741,
+   0.776
+  ],
+  "notes": "W1 opening; Vladimir top-right standing idle, crimson coat/hood, clean, full body; enemy out of crop"
+ },
+ {
+  "name": "Xayah",
+  "cid": 498,
+  "key": "xayah",
+  "file": "xayah.png",
+  "slot": "R1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0498/ability_0498_R1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   741,
+   134,
+   921,
+   314
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.467,
+   0.778
+  ],
+  "body": [
+   0.278,
+   0.2,
+   0.722,
+   0.8
+  ],
+  "notes": "R1 opening; Xayah top-right standing idle with upright feather cloak and white/pink hair, clean; other units out of crop"
+ },
+ {
+  "name": "Xerath",
+  "cid": 101,
+  "key": "xerath",
+  "file": "xerath.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0101/ability_0101_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   761,
+   99,
+   941,
+   279
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.5,
+   0.794
+  ],
+  "body": [
+   0.211,
+   0.206,
+   0.783,
+   0.839
+  ],
+  "notes": "P1 opening; Xerath top-right idle energy form, clean, full body; enemy out of crop"
+ },
+ {
+  "name": "Yasuo",
+  "cid": 157,
+  "key": "yasuo",
+  "file": "yasuo.png",
+  "slot": "P1",
+  "timestamp": 2.2,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0157/ability_0157_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   633,
+   196,
+   823,
+   376
+  ],
+  "out_size": [
+   158,
+   150
+  ],
+  "foot": [
+   0.574,
+   0.794
+  ],
+  "body": [
+   0.174,
+   0.189,
+   0.826,
+   0.806
+  ],
+  "notes": "P1 early clip; Yasuo (blue ponytail/cape, sword on back) top-right walking away, clean, no wind FX; enemy out of crop"
+ },
+ {
+  "name": "Yone",
+  "cid": 777,
+  "key": "yone",
+  "file": "yone.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0777/ability_0777_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   620,
+   175,
+   840,
+   365
+  ],
+  "out_size": [
+   174,
+   150
+  ],
+  "foot": [
+   0.555,
+   0.7
+  ],
+  "body": [
+   0.182,
+   0.147,
+   0.805,
+   0.863
+  ],
+  "notes": "P1 opening; Yone top-right walking with dual blades, clean, no FX; enemy bottom-left out of crop"
+ },
+ {
+  "name": "Yorick",
+  "cid": 83,
+  "key": "yorick",
+  "file": "yorick.png",
+  "slot": "Q1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0083/ability_0083_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   729,
+   124,
+   929,
+   324
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.495,
+   0.895
+  ],
+  "body": [
+   0.24,
+   0.09,
+   0.755,
+   0.905
+  ],
+  "notes": "Q1 opening; Yorick top-right idle with shovel, clean; nearby wisps/minions and enemy out of crop"
+ },
+ {
+  "name": "Yunara",
+  "cid": 804,
+  "key": "yunara",
+  "file": "yunara.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0804/ability_0804_P1.mp4",
+  "source_size": [
+   1920,
+   1080
+  ],
+  "crop": [
+   1260,
+   123,
+   1520,
+   383
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.354,
+   0.881
+  ],
+  "body": [
+   0.269,
+   0.388,
+   0.6,
+   0.892
+  ],
+  "notes": "P1 opening; Yunara top-right standing idle with orbiting orbs (standard kit visuals), clean 1080p; orbs included, enemy out of crop"
+ },
+ {
+  "name": "Zaahen",
+  "cid": 904,
+  "key": "zaahen",
+  "file": "zaahen.png",
+  "slot": "W1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0904/ability_0904_W1.mp4",
+  "source_size": [
+   1920,
+   1080
+  ],
+  "crop": [
+   1265,
+   156,
+   1665,
+   436
+  ],
+  "out_size": [
+   214,
+   150
+  ],
+  "foot": [
+   0.355,
+   0.85
+  ],
+  "body": [
+   0.13,
+   0.136,
+   0.87,
+   0.861
+  ],
+  "notes": "W1 opening; Zaahen top-right standing idle with glaive, white/gold armor and horned crown, clean 1080p; enemy bottom-left out of crop"
+ },
+ {
+  "name": "Zed",
+  "cid": 238,
+  "key": "zed",
+  "file": "zed.png",
+  "slot": "Q1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0238/ability_0238_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   768,
+   176,
+   938,
+   346
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.459,
+   0.818
+  ],
+  "body": [
+   0.212,
+   0.153,
+   0.771,
+   0.841
+  ],
+  "notes": "Q1 opening; Zed top-right idle with arm blades, clean, no FX; enemy and minion out of crop"
+ },
+ {
+  "name": "Zeri",
+  "cid": 221,
+  "key": "zeri",
+  "file": "zeri.png",
+  "slot": "P1",
+  "timestamp": 0.25,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0221/ability_0221_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   505,
+   402,
+   655,
+   552
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.46,
+   0.767
+  ],
+  "body": [
+   0.2,
+   0.22,
+   0.793,
+   0.78
+  ],
+  "notes": "P1 opening; Zeri bottom-center idle (green hair, yellow jacket, red gun) seen from behind, clean no shield yet; purple orb enemy out of crop"
+ },
+ {
+  "name": "Ziggs",
+  "cid": 115,
+  "key": "ziggs",
+  "file": "ziggs.png",
+  "slot": "Q1",
+  "timestamp": 0.15,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0115/ability_0115_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   814,
+   133,
+   924,
+   243
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.436,
+   0.727
+  ],
+  "body": [
+   0.173,
+   0.264,
+   0.836,
+   0.736
+  ],
+  "notes": "Q1 opening; Ziggs top-right standing idle facing camera with goggles/grin and his two lit bombs (standard model/weapons), clean, no cast; targets out of crop"
+ },
+ {
+  "name": "Zoe",
+  "cid": 142,
+  "key": "zoe",
+  "file": "zoe.png",
+  "slot": "P1",
+  "timestamp": 0.1,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0142/ability_0142_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   668,
+   179,
+   838,
+   349
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.382,
+   0.729
+  ],
+  "body": [
+   0.276,
+   0.259,
+   0.735,
+   0.753
+  ],
+  "notes": "P1 opening; Zoe top-right walking/stepping with flowing cosmic hair, clean, no spell FX; enemy out of crop"
+ }
+]

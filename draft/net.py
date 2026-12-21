@@ -46,23 +46,28 @@ def _build_opener():
 
 def request(url: str, *, accept: str = "application/json",
             timeout: int = 30, retries: int = 2,
-            payload: dict | None = None) -> str:
+            payload: dict | None = None,
+            headers: dict | None = None) -> str:
     """GET (или POST с JSON-телом) через текущий прокени.
 
+    headers — дополнительные заголовки (например, X-Requested-With для
+    AJAX-эндпоинтов вроде /partial/ у LeagueOfGraphs).
     Ошибки оборачиваем в NetError с человекочитаемым текстом: вызывающий
     код показывает его в логе/футере, а не роняет синк трейсбеком.
     """
     last: Exception | None = None
     for attempt in range(retries + 1):
         try:
-            headers = {"User-Agent": UA, "Accept": accept,
-                       "Accept-Language": "en-US,en;q=0.9",
-                       "Connection": "close"}
+            hdrs = {"User-Agent": UA, "Accept": accept,
+                    "Accept-Language": "en-US,en;q=0.9",
+                    "Connection": "close"}
+            if headers:
+                hdrs.update({str(k): str(v) for k, v in headers.items()})
             data = None
             if payload is not None:
                 data = json.dumps(payload).encode()
-                headers["Content-Type"] = "application/json"
-            req = urllib.request.Request(url, headers=headers, data=data)
+                hdrs["Content-Type"] = "application/json"
+            req = urllib.request.Request(url, headers=hdrs, data=data)
             with _build_opener().open(req, timeout=timeout) as r:
                 return r.read().decode("utf-8", "replace")
         except Exception as e:                        # noqa: BLE001

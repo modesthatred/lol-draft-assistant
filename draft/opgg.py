@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import html as htmlmod
+import json
 import re
 import time
 import urllib.error
@@ -35,6 +36,7 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 COUNTER_URL = "https://op.gg/lol/champions/{champ}/counters/{role}"
 SYNERGY_URL = "https://op.gg/lol/champions/{champ}/synergies/{role}"
 ITEMS_URL = "https://op.gg/lol/champions/{champ}/items/{role}"
+RUNES_URL = "https://op.gg/lol/champions/{champ}/runes/{role}"
 
 # Страница считается разобранной, если нашлось столько матчапов
 MIN_COUNTERS = 10
@@ -390,4 +392,152 @@ def fetch_synergies(name: str, role: str) -> tuple[dict[str, dict], str]:
         if len(rows) >= MIN_SYNERGIES:
             return rows, slug
         last_err = f"разобрано {len(rows)} синергий (нужно {MIN_SYNERGIES})"
+    raise SourceError(f"{name}/{role}: {last_err}")
+
+
+# ---------------- руны (главная руна / keystone) ----------------
+# Страница рун OP.GG — Next.js RSC-поток: данные лежат в
+# self.__next_f.push([1,"..."]) экранированными JSON-строками. Достаём
+# массив "rune_pages": [{id (keystone), play, pick_rate, builds: [{play, win,
+# main_runes: [[...руны стиля...]]}]}]. Берём страницу с наибольшим play,
+# имя/иконку — у активной (isActive) руны первого стиля, винрейт — по всем
+# её сборкам (sum win / sum play).
+_NEXT_PUSH_RE = re.compile(
+    r'self\.__next_f\.push\(\[1,("(?:\\.|[^"\\])*")\]\)', re.S)
+
+
+def _flight_text(page: str) -> str:
+    chunks: list[str] = []
+    for m in _NEXT_PUSH_RE.finditer(page):
+        try:
+            chunks.append(json.loads(m.group(1)))
+        except Exception:                              # noqa: BLE001
+            continue
+    return "\n".join(chunks)
+
+
+def _balanced_json(text: str, start: int) -> str | None:
+    """Сбалансированный кусок JSON-массива/объекта с позиции start."""
+    depth, in_str, esc = 0, False, False
+    for k in range(start, len(text)):
+        ch = text[k]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch in "[{":
+                depth += 1
+            elif ch in "]}":
+                depth -= 1
+                if depth == 0:
+                    return text[start:k + 1]
+    return None
+
+
+def parse_runes_page(page: str) -> dict | None:
+    """Страница рун OP.GG -> {rune_id, name, url, win_rate, pick_rate, games}."""
+    full = _flight_text(page)
+    if not full:
+        return None
+    m = re.search(r'"rune_pages":\s*\[', full)
+    if not m:
+        return None
+    raw = _balanced_json(full, full.find("[", m.start()))
+    if not raw:
+        return None
+    try:
+        pages = json.loads(raw)
+    except Exception:                                  # noqa: BLE001
+        return None
+    best = None
+    for p in pages or []:
+        if not isinstance(p, dict) or not p.get("play"):
+            continue
+        builds = [b for b in (p.get("builds") or [])
+                  if isinstance(b, dict) and b.get("play")]
+        if not builds:
+            continue
+        if best is None or float(p["play"]) > float(best[0]["play"]):
+            best = (p, builds)
+    if not best:
+        return None
+    p, builds = best
+    b0 = builds[0]
+
+    def _u(raw_url) -> str:
+        return str(raw_url or "").split("?", 1)[0]
+
+    def _rune_obj(r: dict | None) -> dict:
+        r = r or {}
+        return {"id": int(r.get("id") or 0),
+                "name": str(r.get("name") or ""),
+                "url": _u(r.get("image_url") or r.get("url") or "")}
+
+    def _active(grp) -> dict | None:
+        for r in grp or []:
+            if isinstance(r, dict) and r.get("isActive"):
+                return _rune_obj(r)
+        return None
+
+    main_groups = b0.get("main_runes") or []
+    keystone = _active(main_groups[0] if main_groups else None) or {}
+    rid = int(keystone.get("id") or p.get("id") or b0.get("id") or 0)
+    name = str(keystone.get("name") or "")
+    url = str(keystone.get("url") or "")
+    if not rid:
+        return None
+    if not url:
+        ver = re.search(r"/lol/(\d+\.\d+\.\d+)/", page)
+        ver_txt = ver.group(1) if ver else "16.24.1"
+        url = (f"https://opgg-static.akamaized.net/meta/images/lol/"
+               f"{ver_txt}/perk/{rid}.png")
+    # Малые руны страницы: 3 руны основной ветки, вторая ветка (иконка) и
+    # 2 руны второй ветки + 3 осколка — для компактного показа в сводке.
+    primary_minor = [x for x in (_active(g) for g in main_groups[1:4]) if x]
+    sub_raw = b0.get("perk_sub_style") or {}
+    sub_style = {"id": int(sub_raw.get("id") or 0),
+                 "name": str(sub_raw.get("name") or ""),
+                 "url": _u(sub_raw.get("image_url") or "")}
+    sub_runes = [x for x in (_active(g) for g in (b0.get("sub_runes") or []))
+                 if x]
+    shards = [x for x in (_active(g) for g in (b0.get("shards") or []))
+              if x]
+    extra = {"primary_minor": primary_minor[:3],
+             "sub_style": sub_style,
+             "sub_runes": sub_runes[:2],
+             "shards": shards[:3]}
+    play = sum(float(b.get("play") or 0) for b in builds)
+    win = sum(float(b.get("win") or 0) for b in builds)
+    pick = p.get("pick_rate")
+    try:
+        pick_val = float(pick) if pick is not None else 0.0
+        if 0 < pick_val <= 1:
+            pick_val *= 100.0
+    except (TypeError, ValueError):
+        pick_val = 0.0
+    return {"rune_id": rid, "name": name or f"#{rid}", "url": url,
+            "win_rate": round(100.0 * win / play, 2) if play else None,
+            "pick_rate": round(pick_val, 2), "games": int(play),
+            "source": "opgg", "extra": extra}
+
+
+def fetch_runes(name: str, role: str) -> tuple[dict, str]:
+    """Главная руна (keystone) чемпиона на роли с OP.GG: (rune, used_slug)."""
+    last_err = "неизвестно"
+    for slug in slug_candidates(name):
+        try:
+            page = _fetch(RUNES_URL.format(champ=slug, role=role))
+        except SourceError as e:
+            last_err = str(e)
+            continue
+        rune = parse_runes_page(page)
+        if rune:
+            return rune, slug
+        last_err = "руны не разобраны (вёрстка?)"
     raise SourceError(f"{name}/{role}: {last_err}")

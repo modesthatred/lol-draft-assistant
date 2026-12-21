@@ -1,0 +1,2089 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка моделек чемпионов · 173</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e1117; color: #e8ecf4;
+         font-family: "Segoe UI", system-ui, sans-serif; }
+  header { padding: 16px 22px 10px; border-bottom: 1px solid #232a38;
+           position: sticky; top: 0; background: rgba(14,17,23,.96);
+           backdrop-filter: blur(6px); z-index: 5; }
+  h1 { margin: 0 0 4px; font-size: 18px; }
+  .hint { color: #8b95a8; font-size: 13px; line-height: 1.45; }
+  .hint b { color: #e8ecf4; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .filters button { background: #1a2232; color: #cfd6e4; border: 1px solid #2a3446;
+                     border-radius: 7px; padding: 6px 12px; font-size: 13px;
+                     font-weight: 600; cursor: pointer; }
+  .filters button:hover { border-color: #4a9eff; }
+  .filters button.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .card[hidden] { display: none; }
+  .empty { display: none; padding: 30px 22px; color: #8b95a8; font-size: 14px; }
+  .empty.show { display: block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+          gap: 14px; padding: 18px 22px 140px; }
+  .card { position: relative; background: #161b25; border: 2px solid #252d3d;
+          border-radius: 10px; padding: 10px; cursor: pointer;
+          display: flex; gap: 10px; align-items: stretch; user-select: none;
+          transition: border-color .12s, background .12s, opacity .12s; }
+  .card:hover { border-color: #4a9eff; }
+  .card:focus-visible { outline: 2px solid #4a9eff; outline-offset: 2px; }
+  .card.bad { border-color: #ff4d4d; background: #2a1418; }
+  .badge { display: none; position: absolute; top: -11px; right: 8px;
+           background: #ff4d4d; color: #fff; font-size: 11px; font-weight: 700;
+           padding: 2px 8px; border-radius: 10px; letter-spacing: .4px; }
+  .card.bad .badge { display: block; }
+  .imgs { display: flex; gap: 8px; align-items: flex-end; flex: 0 0 auto; }
+  .pic { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .pic span { font-size: 10px; color: #6f7a8f; text-transform: uppercase;
+              letter-spacing: .4px; }
+  .pic.ref img { width: 96px; height: 172px; object-fit: cover;
+                 object-position: center 20%; border-radius: 6px;
+                 border: 1px solid #2c3547; }
+  .pic.ref .noimg { width: 96px; height: 172px; display: flex; align-items: center;
+                    justify-content: center; border: 1px dashed #2c3547;
+                    border-radius: 6px; color: #6f7a8f; font-size: 11px; }
+  .pic.frame img { max-height: 172px; max-width: 190px; display: block;
+                   border-radius: 6px; border: 1px solid #2c3547;
+                   background: #0b0d12; }
+  .meta { display: flex; flex-direction: column; justify-content: center;
+          min-width: 0; padding: 2px 4px; }
+  .name { font-size: 19px; font-weight: 700; line-height: 1.2; }
+  .sub { font-size: 11px; color: #8b95a8; margin-top: 4px;
+         word-break: break-word; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+         background: #111722; border-top: 1px solid #2a3446;
+         padding: 10px 22px; display: flex; gap: 12px; align-items: center;
+         flex-wrap: wrap; box-shadow: 0 -6px 24px rgba(0,0,0,.45); }
+  .bar .count { font-weight: 700; white-space: nowrap; }
+  .bar .count.has { color: #ff6b6b; }
+  .bar input { flex: 1 1 320px; min-width: 220px; background: #0b0f16;
+               color: #ffd24a; border: 1px solid #2a3446; border-radius: 6px;
+               padding: 7px 10px; font: 13px Consolas, monospace; }
+  .bar button { background: #1f6feb; color: #fff; border: 0; border-radius: 6px;
+                padding: 8px 14px; font-size: 13px; font-weight: 600;
+                cursor: pointer; }
+  .bar button.ghost { background: #232c3d; color: #cfd6e4; }
+  .bar button:hover { filter: brightness(1.1); }
+  .toast { position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
+           background: #1f6feb; color: #fff; padding: 8px 14px; border-radius: 8px;
+           font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Проверка моделек чемпионов · 173 шт.</h1>
+  <div class="hint">
+    Слева — <b>официальный эталон</b> чемпиона (Data Dragon), справа — <b>кадр из игрового видео</b>,
+    который сейчас показывается в оверлее. <b>Кликни по карточке</b>, если на кадре не тот чемпион
+    (карточка станет красной). Отметь все неверные и нажми «Скопировать список» внизу.
+    Повторный клик снимает отметку.<br>
+    Исходники кадров — <b>data/models/ingame/&lt;key&gt;.png</b> и <b>_manifest_*.json</b> (кроп, таймкод, foot/body);
+    жёлтую зону хитбокса программа рисует поверх только в <b>aim/</b> при сборке, исходники не меняются.
+    Нашёл ошибку или угол лучше — пришли отмеченные ключи или PR в
+    <a href="https://github.com/modesthatred/lol-draft-assistant" target="_blank" style="color:#4a9eff">github.com/modesthatred/lol-draft-assistant</a>.
+  </div>
+  <div class="filters" id="filters">
+    <button data-filter="all" class="active">Все · 173</button>
+    <button data-filter="problem">Проблемные · 17</button>
+    <button data-filter="new">Новые C+D+E · 102</button>
+    <button data-filter="a">Батч A</button>
+    <button data-filter="b">Батч B</button>
+  </div>
+</header>
+<main class="grid">
+    <div class="card" data-key="aatrox" data-name="Aatrox" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Aatrox)"><img src="_preview/ref/Aatrox.jpg" alt="Aatrox"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/aatrox.png" alt="Aatrox" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Aatrox</div>
+        <div class="sub">aatrox.png · id 266 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="ahri" data-name="Ahri" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Ahri)"><img src="_preview/ref/Ahri.jpg" alt="Ahri"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ahri.png" alt="Ahri" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Ahri</div>
+        <div class="sub">ahri.png · id 103 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="akali" data-name="Akali" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Akali)"><img src="_preview/ref/Akali.jpg" alt="Akali"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/akali.png" alt="Akali" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Akali</div>
+        <div class="sub">akali.png · id 84 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="akshan" data-name="Akshan" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Akshan)"><img src="_preview/ref/Akshan.jpg" alt="Akshan"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/akshan.png" alt="Akshan" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Akshan</div>
+        <div class="sub">akshan.png · id 166 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="alistar" data-name="Alistar" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Alistar)"><img src="_preview/ref/Alistar.jpg" alt="Alistar"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/alistar.png" alt="Alistar" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Alistar</div>
+        <div class="sub">alistar.png · id 12 · R1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="ambessa" data-name="Ambessa" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Ambessa)"><img src="_preview/ref/Ambessa.jpg" alt="Ambessa"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ambessa.png" alt="Ambessa" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Ambessa</div>
+        <div class="sub">ambessa.png · id 799 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="amumu" data-name="Amumu" data-batch="a" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Amumu)"><img src="_preview/ref/Amumu.jpg" alt="Amumu"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/amumu.png" alt="Amumu" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Amumu</div>
+        <div class="sub">amumu.png · id 32 · Q1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="anivia" data-name="Anivia" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Anivia)"><img src="_preview/ref/Anivia.jpg" alt="Anivia"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/anivia.png" alt="Anivia" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Anivia</div>
+        <div class="sub">anivia.png · id 34 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="annie" data-name="Annie" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Annie)"><img src="_preview/ref/Annie.jpg" alt="Annie"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/annie.png" alt="Annie" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Annie</div>
+        <div class="sub">annie.png · id 1 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="aphelios" data-name="Aphelios" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Aphelios)"><img src="_preview/ref/Aphelios.jpg" alt="Aphelios"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/aphelios.png" alt="Aphelios" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Aphelios</div>
+        <div class="sub">aphelios.png · id 523 · W1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="ashe" data-name="Ashe" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Ashe)"><img src="_preview/ref/Ashe.jpg" alt="Ashe"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ashe.png" alt="Ashe" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Ashe</div>
+        <div class="sub">ashe.png · id 22 · E1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="aurelionsol" data-name="Aurelion Sol" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (AurelionSol)"><img src="_preview/ref/AurelionSol.jpg" alt="AurelionSol"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/aurelionsol.png" alt="Aurelion Sol" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Aurelion Sol</div>
+        <div class="sub">aurelionsol.png · id 136 · R1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="aurora" data-name="Aurora" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Aurora)"><img src="_preview/ref/Aurora.jpg" alt="Aurora"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/aurora.png" alt="Aurora" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Aurora</div>
+        <div class="sub">aurora.png · id 893 · W1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="azir" data-name="Azir" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Azir)"><img src="_preview/ref/Azir.jpg" alt="Azir"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/azir.png" alt="Azir" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Azir</div>
+        <div class="sub">azir.png · id 268 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="bard" data-name="Bard" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Bard)"><img src="_preview/ref/Bard.jpg" alt="Bard"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/bard.png" alt="Bard" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Bard</div>
+        <div class="sub">bard.png · id 432 · P1 0.60 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="belveth" data-name="Bel'Veth" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Belveth)"><img src="_preview/ref/Belveth.jpg" alt="Belveth"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/belveth.png" alt="Bel'Veth" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Bel'Veth</div>
+        <div class="sub">belveth.png · id 200 · P1 0.50 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="blitzcrank" data-name="Blitzcrank" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Blitzcrank)"><img src="_preview/ref/Blitzcrank.jpg" alt="Blitzcrank"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/blitzcrank.png" alt="Blitzcrank" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Blitzcrank</div>
+        <div class="sub">blitzcrank.png · id 53 · P1 0.00 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="brand" data-name="Brand" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Brand)"><img src="_preview/ref/Brand.jpg" alt="Brand"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/brand.png" alt="Brand" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Brand</div>
+        <div class="sub">brand.png · id 63 · P1 0.37 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="braum" data-name="Braum" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Braum)"><img src="_preview/ref/Braum.jpg" alt="Braum"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/braum.png" alt="Braum" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Braum</div>
+        <div class="sub">braum.png · id 201 · Q1 2.73 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="briar" data-name="Briar" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Briar)"><img src="_preview/ref/Briar.jpg" alt="Briar"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/briar.png" alt="Briar" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Briar</div>
+        <div class="sub">briar.png · id 233 · P1 0.23 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="caitlyn" data-name="Caitlyn" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Caitlyn)"><img src="_preview/ref/Caitlyn.jpg" alt="Caitlyn"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/caitlyn.png" alt="Caitlyn" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Caitlyn</div>
+        <div class="sub">caitlyn.png · id 51 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="camille" data-name="Camille" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Camille)"><img src="_preview/ref/Camille.jpg" alt="Camille"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/camille.png" alt="Camille" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Camille</div>
+        <div class="sub">camille.png · id 164 · P1 0.27 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="cassiopeia" data-name="Cassiopeia" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Cassiopeia)"><img src="_preview/ref/Cassiopeia.jpg" alt="Cassiopeia"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/cassiopeia.png" alt="Cassiopeia" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Cassiopeia</div>
+        <div class="sub">cassiopeia.png · id 69 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="chogath" data-name="Cho'Gath" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Chogath)"><img src="_preview/ref/Chogath.jpg" alt="Chogath"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/chogath.png" alt="Cho'Gath" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Cho'Gath</div>
+        <div class="sub">chogath.png · id 31 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="corki" data-name="Corki" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Corki)"><img src="_preview/ref/Corki.jpg" alt="Corki"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/corki.png" alt="Corki" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Corki</div>
+        <div class="sub">corki.png · id 42 · W1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="darius" data-name="Darius" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Darius)"><img src="_preview/ref/Darius.jpg" alt="Darius"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/darius.png" alt="Darius" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Darius</div>
+        <div class="sub">darius.png · id 122 · W1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="diana" data-name="Diana" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Diana)"><img src="_preview/ref/Diana.jpg" alt="Diana"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/diana.png" alt="Diana" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Diana</div>
+        <div class="sub">diana.png · id 131 · Q1 4.15 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="drmundo" data-name="Dr. Mundo" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (DrMundo)"><img src="_preview/ref/DrMundo.jpg" alt="DrMundo"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/drmundo.png" alt="Dr. Mundo" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Dr. Mundo</div>
+        <div class="sub">drmundo.png · id 36 · E1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="draven" data-name="Draven" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Draven)"><img src="_preview/ref/Draven.jpg" alt="Draven"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/draven.png" alt="Draven" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Draven</div>
+        <div class="sub">draven.png · id 119 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="ekko" data-name="Ekko" data-batch="a" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Ekko)"><img src="_preview/ref/Ekko.jpg" alt="Ekko"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ekko.png" alt="Ekko" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Ekko</div>
+        <div class="sub">ekko.png · id 245 · Q1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="elise" data-name="Elise" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Elise)"><img src="_preview/ref/Elise.jpg" alt="Elise"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/elise.png" alt="Elise" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Elise</div>
+        <div class="sub">elise.png · id 60 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="evelynn" data-name="Evelynn" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Evelynn)"><img src="_preview/ref/Evelynn.jpg" alt="Evelynn"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/evelynn.png" alt="Evelynn" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Evelynn</div>
+        <div class="sub">evelynn.png · id 28 · E1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="ezreal" data-name="Ezreal" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Ezreal)"><img src="_preview/ref/Ezreal.jpg" alt="Ezreal"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ezreal.png" alt="Ezreal" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Ezreal</div>
+        <div class="sub">ezreal.png · id 81 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="fiddlesticks" data-name="Fiddlesticks" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Fiddlesticks)"><img src="_preview/ref/Fiddlesticks.jpg" alt="Fiddlesticks"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/fiddlesticks.png" alt="Fiddlesticks" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Fiddlesticks</div>
+        <div class="sub">fiddlesticks.png · id 9 · R1 0.23 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="fiora" data-name="Fiora" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Fiora)"><img src="_preview/ref/Fiora.jpg" alt="Fiora"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/fiora.png" alt="Fiora" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Fiora</div>
+        <div class="sub">fiora.png · id 114 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="fizz" data-name="Fizz" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Fizz)"><img src="_preview/ref/Fizz.jpg" alt="Fizz"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/fizz.png" alt="Fizz" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Fizz</div>
+        <div class="sub">fizz.png · id 105 · R1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="galio" data-name="Galio" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Galio)"><img src="_preview/ref/Galio.jpg" alt="Galio"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/galio.png" alt="Galio" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Galio</div>
+        <div class="sub">galio.png · id 3 · P1 0.17 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="gangplank" data-name="Gangplank" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Gangplank)"><img src="_preview/ref/Gangplank.jpg" alt="Gangplank"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/gangplank.png" alt="Gangplank" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Gangplank</div>
+        <div class="sub">gangplank.png · id 41 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="garen" data-name="Garen" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Garen)"><img src="_preview/ref/Garen.jpg" alt="Garen"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/garen.png" alt="Garen" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Garen</div>
+        <div class="sub">garen.png · id 86 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="gnar" data-name="Gnar" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Gnar)"><img src="_preview/ref/Gnar.jpg" alt="Gnar"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/gnar.png" alt="Gnar" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Gnar</div>
+        <div class="sub">gnar.png · id 150 · W1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="gragas" data-name="Gragas" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Gragas)"><img src="_preview/ref/Gragas.jpg" alt="Gragas"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/gragas.png" alt="Gragas" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Gragas</div>
+        <div class="sub">gragas.png · id 79 · P1 0.17 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="graves" data-name="Graves" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Graves)"><img src="_preview/ref/Graves.jpg" alt="Graves"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/graves.png" alt="Graves" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Graves</div>
+        <div class="sub">graves.png · id 104 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="gwen" data-name="Gwen" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Gwen)"><img src="_preview/ref/Gwen.jpg" alt="Gwen"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/gwen.png" alt="Gwen" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Gwen</div>
+        <div class="sub">gwen.png · id 887 · P1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="hecarim" data-name="Hecarim" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Hecarim)"><img src="_preview/ref/Hecarim.jpg" alt="Hecarim"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/hecarim.png" alt="Hecarim" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Hecarim</div>
+        <div class="sub">hecarim.png · id 120 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="heimerdinger" data-name="Heimerdinger" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Heimerdinger)"><img src="_preview/ref/Heimerdinger.jpg" alt="Heimerdinger"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/heimerdinger.png" alt="Heimerdinger" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Heimerdinger</div>
+        <div class="sub">heimerdinger.png · id 74 · W1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="hwei" data-name="Hwei" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Hwei)"><img src="_preview/ref/Hwei.jpg" alt="Hwei"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/hwei.png" alt="Hwei" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Hwei</div>
+        <div class="sub">hwei.png · id 910 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="illaoi" data-name="Illaoi" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Illaoi)"><img src="_preview/ref/Illaoi.jpg" alt="Illaoi"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/illaoi.png" alt="Illaoi" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Illaoi</div>
+        <div class="sub">illaoi.png · id 420 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="irelia" data-name="Irelia" data-batch="c" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Irelia)"><img src="_preview/ref/Irelia.jpg" alt="Irelia"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/irelia.png" alt="Irelia" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Irelia</div>
+        <div class="sub">irelia.png · id 39 · Q1 0.05 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="ivern" data-name="Ivern" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Ivern)"><img src="_preview/ref/Ivern.jpg" alt="Ivern"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ivern.png" alt="Ivern" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Ivern</div>
+        <div class="sub">ivern.png · id 427 · P1 0.23 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="janna" data-name="Janna" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Janna)"><img src="_preview/ref/Janna.jpg" alt="Janna"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/janna.png" alt="Janna" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Janna</div>
+        <div class="sub">janna.png · id 40 · Q1 0.20 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="jarvaniv" data-name="Jarvan IV" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (JarvanIV)"><img src="_preview/ref/JarvanIV.jpg" alt="JarvanIV"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/jarvaniv.png" alt="Jarvan IV" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Jarvan IV</div>
+        <div class="sub">jarvaniv.png · id 59 · P1 2.50 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="jax" data-name="Jax" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Jax)"><img src="_preview/ref/Jax.jpg" alt="Jax"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/jax.png" alt="Jax" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Jax</div>
+        <div class="sub">jax.png · id 24 · R1 2.20 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="jayce" data-name="Jayce" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Jayce)"><img src="_preview/ref/Jayce.jpg" alt="Jayce"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/jayce.png" alt="Jayce" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Jayce</div>
+        <div class="sub">jayce.png · id 126 · P1 0.90 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="jhin" data-name="Jhin" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Jhin)"><img src="_preview/ref/Jhin.jpg" alt="Jhin"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/jhin.png" alt="Jhin" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Jhin</div>
+        <div class="sub">jhin.png · id 202 · Q1 0.20 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="jinx" data-name="Jinx" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Jinx)"><img src="_preview/ref/Jinx.jpg" alt="Jinx"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/jinx.png" alt="Jinx" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Jinx</div>
+        <div class="sub">jinx.png · id 222 · E1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="ksante" data-name="K'Sante" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (KSante)"><img src="_preview/ref/KSante.jpg" alt="KSante"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ksante.png" alt="K'Sante" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">K'Sante</div>
+        <div class="sub">ksante.png · id 897 · P1 0.10 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="kaisa" data-name="Kai'Sa" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Kaisa)"><img src="_preview/ref/Kaisa.jpg" alt="Kaisa"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/kaisa.png" alt="Kai'Sa" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kai'Sa</div>
+        <div class="sub">kaisa.png · id 145 · Q1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="kalista" data-name="Kalista" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Kalista)"><img src="_preview/ref/Kalista.jpg" alt="Kalista"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/kalista.png" alt="Kalista" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kalista</div>
+        <div class="sub">kalista.png · id 429 · Q1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="karma" data-name="Karma" data-batch="b" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Karma)"><img src="_preview/ref/Karma.jpg" alt="Karma"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/karma.png" alt="Karma" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Karma</div>
+        <div class="sub">karma.png · id 43 · W1 6.30 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="karthus" data-name="Karthus" data-batch="a" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Karthus)"><img src="_preview/ref/Karthus.jpg" alt="Karthus"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/karthus.png" alt="Karthus" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Karthus</div>
+        <div class="sub">karthus.png · id 30 · Q1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="kassadin" data-name="Kassadin" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Kassadin)"><img src="_preview/ref/Kassadin.jpg" alt="Kassadin"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/kassadin.png" alt="Kassadin" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kassadin</div>
+        <div class="sub">kassadin.png · id 38 · R1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="katarina" data-name="Katarina" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Katarina)"><img src="_preview/ref/Katarina.jpg" alt="Katarina"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/katarina.png" alt="Katarina" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Katarina</div>
+        <div class="sub">katarina.png · id 55 · R1 5.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="kayle" data-name="Kayle" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Kayle)"><img src="_preview/ref/Kayle.jpg" alt="Kayle"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/kayle.png" alt="Kayle" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kayle</div>
+        <div class="sub">kayle.png · id 10 · Q1 2.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="kayn" data-name="Kayn" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Kayn)"><img src="_preview/ref/Kayn.jpg" alt="Kayn"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/kayn.png" alt="Kayn" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kayn</div>
+        <div class="sub">kayn.png · id 141 · W1 2.85 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="kennen" data-name="Kennen" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Kennen)"><img src="_preview/ref/Kennen.jpg" alt="Kennen"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/kennen.png" alt="Kennen" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kennen</div>
+        <div class="sub">kennen.png · id 85 · P1 4.20 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="khazix" data-name="Kha'Zix" data-batch="a" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Khazix)"><img src="_preview/ref/Khazix.jpg" alt="Khazix"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/khazix.png" alt="Kha'Zix" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kha'Zix</div>
+        <div class="sub">khazix.png · id 121 · W1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="kindred" data-name="Kindred" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Kindred)"><img src="_preview/ref/Kindred.jpg" alt="Kindred"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/kindred.png" alt="Kindred" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kindred</div>
+        <div class="sub">kindred.png · id 203 · W1 2.85 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="kled" data-name="Kled" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Kled)"><img src="_preview/ref/Kled.jpg" alt="Kled"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/kled.png" alt="Kled" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kled</div>
+        <div class="sub">kled.png · id 240 · P1 8.50 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="kogmaw" data-name="Kog'Maw" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (KogMaw)"><img src="_preview/ref/KogMaw.jpg" alt="KogMaw"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/kogmaw.png" alt="Kog'Maw" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Kog'Maw</div>
+        <div class="sub">kogmaw.png · id 96 · P1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="leblanc" data-name="LeBlanc" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Leblanc)"><img src="_preview/ref/Leblanc.jpg" alt="Leblanc"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/leblanc.png" alt="LeBlanc" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">LeBlanc</div>
+        <div class="sub">leblanc.png · id 7 · E1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="leesin" data-name="Lee Sin" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (LeeSin)"><img src="_preview/ref/LeeSin.jpg" alt="LeeSin"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/leesin.png" alt="Lee Sin" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Lee Sin</div>
+        <div class="sub">leesin.png · id 64 · E1 2.85 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="leona" data-name="Leona" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Leona)"><img src="_preview/ref/Leona.jpg" alt="Leona"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/leona.png" alt="Leona" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Leona</div>
+        <div class="sub">leona.png · id 89 · P1 0.27 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="lillia" data-name="Lillia" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Lillia)"><img src="_preview/ref/Lillia.jpg" alt="Lillia"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/lillia.png" alt="Lillia" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Lillia</div>
+        <div class="sub">lillia.png · id 876 · P1 0.13 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="lissandra" data-name="Lissandra" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Lissandra)"><img src="_preview/ref/Lissandra.jpg" alt="Lissandra"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/lissandra.png" alt="Lissandra" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Lissandra</div>
+        <div class="sub">lissandra.png · id 127 · Q1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="locke" data-name="Locke" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Locke)"><img src="_preview/ref/Locke.jpg" alt="Locke"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/locke.png" alt="Locke" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Locke</div>
+        <div class="sub">locke.png · id 805 · R1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="lucian" data-name="Lucian" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Lucian)"><img src="_preview/ref/Lucian.jpg" alt="Lucian"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/lucian.png" alt="Lucian" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Lucian</div>
+        <div class="sub">lucian.png · id 236 · E1 2.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="lulu" data-name="Lulu" data-batch="b" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Lulu)"><img src="_preview/ref/Lulu.jpg" alt="Lulu"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/lulu.png" alt="Lulu" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Lulu</div>
+        <div class="sub">lulu.png · id 117 · P1 0.47 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="lux" data-name="Lux" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Lux)"><img src="_preview/ref/Lux.jpg" alt="Lux"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/lux.png" alt="Lux" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Lux</div>
+        <div class="sub">lux.png · id 99 · Q1 4.80 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="malphite" data-name="Malphite" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Malphite)"><img src="_preview/ref/Malphite.jpg" alt="Malphite"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/malphite.png" alt="Malphite" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Malphite</div>
+        <div class="sub">malphite.png · id 54 · Q1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="malzahar" data-name="Malzahar" data-batch="d" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Malzahar)"><img src="_preview/ref/Malzahar.jpg" alt="Malzahar"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/malzahar.png" alt="Malzahar" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Malzahar</div>
+        <div class="sub">malzahar.png · id 90 · W1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="maokai" data-name="Maokai" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Maokai)"><img src="_preview/ref/Maokai.jpg" alt="Maokai"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/maokai.png" alt="Maokai" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Maokai</div>
+        <div class="sub">maokai.png · id 57 · E1 0.20 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="masteryi" data-name="Master Yi" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (MasterYi)"><img src="_preview/ref/MasterYi.jpg" alt="MasterYi"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/masteryi.png" alt="Master Yi" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Master Yi</div>
+        <div class="sub">masteryi.png · id 11 · W1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="mel" data-name="Mel" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Mel)"><img src="_preview/ref/Mel.jpg" alt="Mel"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/mel.png" alt="Mel" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Mel</div>
+        <div class="sub">mel.png · id 800 · P1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="milio" data-name="Milio" data-batch="b" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Milio)"><img src="_preview/ref/Milio.jpg" alt="Milio"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/milio.png" alt="Milio" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Milio</div>
+        <div class="sub">milio.png · id 902 · P1 0.20 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="missfortune" data-name="Miss Fortune" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (MissFortune)"><img src="_preview/ref/MissFortune.jpg" alt="MissFortune"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/missfortune.png" alt="Miss Fortune" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Miss Fortune</div>
+        <div class="sub">missfortune.png · id 21 · P1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="mordekaiser" data-name="Mordekaiser" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Mordekaiser)"><img src="_preview/ref/Mordekaiser.jpg" alt="Mordekaiser"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/mordekaiser.png" alt="Mordekaiser" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Mordekaiser</div>
+        <div class="sub">mordekaiser.png · id 82 · P1 2.60 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="morgana" data-name="Morgana" data-batch="a" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Morgana)"><img src="_preview/ref/Morgana.jpg" alt="Morgana"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/morgana.png" alt="Morgana" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Morgana</div>
+        <div class="sub">morgana.png · id 25 · Q1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="naafiri" data-name="Naafiri" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Naafiri)"><img src="_preview/ref/Naafiri.jpg" alt="Naafiri"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/naafiri.png" alt="Naafiri" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Naafiri</div>
+        <div class="sub">naafiri.png · id 950 · P1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="nami" data-name="Nami" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Nami)"><img src="_preview/ref/Nami.jpg" alt="Nami"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/nami.png" alt="Nami" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Nami</div>
+        <div class="sub">nami.png · id 267 · Q1 0.13 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="nasus" data-name="Nasus" data-batch="d" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Nasus)"><img src="_preview/ref/Nasus.jpg" alt="Nasus"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/nasus.png" alt="Nasus" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Nasus</div>
+        <div class="sub">nasus.png · id 75 · W1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="nautilus" data-name="Nautilus" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Nautilus)"><img src="_preview/ref/Nautilus.jpg" alt="Nautilus"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/nautilus.png" alt="Nautilus" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Nautilus</div>
+        <div class="sub">nautilus.png · id 111 · P1 2.85 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="neeko" data-name="Neeko" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Neeko)"><img src="_preview/ref/Neeko.jpg" alt="Neeko"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/neeko.png" alt="Neeko" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Neeko</div>
+        <div class="sub">neeko.png · id 518 · W1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="nidalee" data-name="Nidalee" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Nidalee)"><img src="_preview/ref/Nidalee.jpg" alt="Nidalee"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/nidalee.png" alt="Nidalee" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Nidalee</div>
+        <div class="sub">nidalee.png · id 76 · Q1 2.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="nilah" data-name="Nilah" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Nilah)"><img src="_preview/ref/Nilah.jpg" alt="Nilah"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/nilah.png" alt="Nilah" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Nilah</div>
+        <div class="sub">nilah.png · id 895 · W1 8.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="nocturne" data-name="Nocturne" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Nocturne)"><img src="_preview/ref/Nocturne.jpg" alt="Nocturne"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/nocturne.png" alt="Nocturne" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Nocturne</div>
+        <div class="sub">nocturne.png · id 56 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="nunu" data-name="Nunu & Willump" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Nunu)"><img src="_preview/ref/Nunu.jpg" alt="Nunu"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/nunu.png" alt="Nunu & Willump" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Nunu & Willump</div>
+        <div class="sub">nunu.png · id 20 · P1 0.23 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="olaf" data-name="Olaf" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Olaf)"><img src="_preview/ref/Olaf.jpg" alt="Olaf"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/olaf.png" alt="Olaf" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Olaf</div>
+        <div class="sub">olaf.png · id 2 · E1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="orianna" data-name="Orianna" data-batch="d" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Orianna)"><img src="_preview/ref/Orianna.jpg" alt="Orianna"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/orianna.png" alt="Orianna" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Orianna</div>
+        <div class="sub">orianna.png · id 61 · R1 4.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="ornn" data-name="Ornn" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Ornn)"><img src="_preview/ref/Ornn.jpg" alt="Ornn"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ornn.png" alt="Ornn" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Ornn</div>
+        <div class="sub">ornn.png · id 516 · P1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="pantheon" data-name="Pantheon" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Pantheon)"><img src="_preview/ref/Pantheon.jpg" alt="Pantheon"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/pantheon.png" alt="Pantheon" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Pantheon</div>
+        <div class="sub">pantheon.png · id 80 · W1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="poppy" data-name="Poppy" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Poppy)"><img src="_preview/ref/Poppy.jpg" alt="Poppy"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/poppy.png" alt="Poppy" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Poppy</div>
+        <div class="sub">poppy.png · id 78 · P1 0.40 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="pyke" data-name="Pyke" data-batch="d" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Pyke)"><img src="_preview/ref/Pyke.jpg" alt="Pyke"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/pyke.png" alt="Pyke" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Pyke</div>
+        <div class="sub">pyke.png · id 555 · R1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="qiyana" data-name="Qiyana" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Qiyana)"><img src="_preview/ref/Qiyana.jpg" alt="Qiyana"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/qiyana.png" alt="Qiyana" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Qiyana</div>
+        <div class="sub">qiyana.png · id 246 · P1 0.17 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="quinn" data-name="Quinn" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Quinn)"><img src="_preview/ref/Quinn.jpg" alt="Quinn"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/quinn.png" alt="Quinn" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Quinn</div>
+        <div class="sub">quinn.png · id 133 · R1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="rakan" data-name="Rakan" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Rakan)"><img src="_preview/ref/Rakan.jpg" alt="Rakan"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/rakan.png" alt="Rakan" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Rakan</div>
+        <div class="sub">rakan.png · id 497 · P1 0.23 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="rammus" data-name="Rammus" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Rammus)"><img src="_preview/ref/Rammus.jpg" alt="Rammus"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/rammus.png" alt="Rammus" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Rammus</div>
+        <div class="sub">rammus.png · id 33 · Q1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="reksai" data-name="Rek'Sai" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (RekSai)"><img src="_preview/ref/RekSai.jpg" alt="RekSai"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/reksai.png" alt="Rek'Sai" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Rek'Sai</div>
+        <div class="sub">reksai.png · id 421 · R1 0.37 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="rell" data-name="Rell" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Rell)"><img src="_preview/ref/Rell.jpg" alt="Rell"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/rell.png" alt="Rell" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Rell</div>
+        <div class="sub">rell.png · id 526 · P1 0.20 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="renata" data-name="Renata Glasc" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Renata)"><img src="_preview/ref/Renata.jpg" alt="Renata"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/renata.png" alt="Renata Glasc" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Renata Glasc</div>
+        <div class="sub">renata.png · id 888 · Q1 0.13 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="renekton" data-name="Renekton" data-batch="d" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Renekton)"><img src="_preview/ref/Renekton.jpg" alt="Renekton"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/renekton.png" alt="Renekton" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Renekton</div>
+        <div class="sub">renekton.png · id 58 · Q1 0.00 с · батч D</div>
+      </div>
+    </div>
+    <div class="card" data-key="rengar" data-name="Rengar" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Rengar)"><img src="_preview/ref/Rengar.jpg" alt="Rengar"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/rengar.png" alt="Rengar" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Rengar</div>
+        <div class="sub">rengar.png · id 107 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="riven" data-name="Riven" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Riven)"><img src="_preview/ref/Riven.jpg" alt="Riven"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/riven.png" alt="Riven" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Riven</div>
+        <div class="sub">riven.png · id 92 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="rumble" data-name="Rumble" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Rumble)"><img src="_preview/ref/Rumble.jpg" alt="Rumble"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/rumble.png" alt="Rumble" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Rumble</div>
+        <div class="sub">rumble.png · id 68 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="ryze" data-name="Ryze" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Ryze)"><img src="_preview/ref/Ryze.jpg" alt="Ryze"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ryze.png" alt="Ryze" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Ryze</div>
+        <div class="sub">ryze.png · id 13 · Q1 0.60 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="samira" data-name="Samira" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Samira)"><img src="_preview/ref/Samira.jpg" alt="Samira"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/samira.png" alt="Samira" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Samira</div>
+        <div class="sub">samira.png · id 360 · Q1 0.40 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="sejuani" data-name="Sejuani" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Sejuani)"><img src="_preview/ref/Sejuani.jpg" alt="Sejuani"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/sejuani.png" alt="Sejuani" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Sejuani</div>
+        <div class="sub">sejuani.png · id 113 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="senna" data-name="Senna" data-batch="c" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Senna)"><img src="_preview/ref/Senna.jpg" alt="Senna"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/senna.png" alt="Senna" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Senna</div>
+        <div class="sub">senna.png · id 235 · P1 2.00 с · батч C</div>
+      </div>
+    </div>
+    <div class="card" data-key="seraphine" data-name="Seraphine" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Seraphine)"><img src="_preview/ref/Seraphine.jpg" alt="Seraphine"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/seraphine.png" alt="Seraphine" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Seraphine</div>
+        <div class="sub">seraphine.png · id 147 · Q1 0.20 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="sett" data-name="Sett" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Sett)"><img src="_preview/ref/Sett.jpg" alt="Sett"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/sett.png" alt="Sett" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Sett</div>
+        <div class="sub">sett.png · id 875 · Q1 0.40 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="shaco" data-name="Shaco" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Shaco)"><img src="_preview/ref/Shaco.jpg" alt="Shaco"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/shaco.png" alt="Shaco" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Shaco</div>
+        <div class="sub">shaco.png · id 35 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="shen" data-name="Shen" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Shen)"><img src="_preview/ref/Shen.jpg" alt="Shen"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/shen.png" alt="Shen" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Shen</div>
+        <div class="sub">shen.png · id 98 · E1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="shyvana" data-name="Shyvana" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Shyvana)"><img src="_preview/ref/Shyvana.jpg" alt="Shyvana"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/shyvana.png" alt="Shyvana" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Shyvana</div>
+        <div class="sub">shyvana.png · id 102 · E1 2.85 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="singed" data-name="Singed" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Singed)"><img src="_preview/ref/Singed.jpg" alt="Singed"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/singed.png" alt="Singed" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Singed</div>
+        <div class="sub">singed.png · id 27 · E1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="sion" data-name="Sion" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Sion)"><img src="_preview/ref/Sion.jpg" alt="Sion"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/sion.png" alt="Sion" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Sion</div>
+        <div class="sub">sion.png · id 14 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="sivir" data-name="Sivir" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Sivir)"><img src="_preview/ref/Sivir.jpg" alt="Sivir"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/sivir.png" alt="Sivir" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Sivir</div>
+        <div class="sub">sivir.png · id 15 · Q1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="skarner" data-name="Skarner" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Skarner)"><img src="_preview/ref/Skarner.jpg" alt="Skarner"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/skarner.png" alt="Skarner" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Skarner</div>
+        <div class="sub">skarner.png · id 72 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="smolder" data-name="Smolder" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Smolder)"><img src="_preview/ref/Smolder.jpg" alt="Smolder"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/smolder.png" alt="Smolder" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Smolder</div>
+        <div class="sub">smolder.png · id 901 · W1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="sona" data-name="Sona" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Sona)"><img src="_preview/ref/Sona.jpg" alt="Sona"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/sona.png" alt="Sona" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Sona</div>
+        <div class="sub">sona.png · id 37 · P1 0.23 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="soraka" data-name="Soraka" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Soraka)"><img src="_preview/ref/Soraka.jpg" alt="Soraka"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/soraka.png" alt="Soraka" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Soraka</div>
+        <div class="sub">soraka.png · id 16 · Q1 0.13 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="swain" data-name="Swain" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Swain)"><img src="_preview/ref/Swain.jpg" alt="Swain"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/swain.png" alt="Swain" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Swain</div>
+        <div class="sub">swain.png · id 50 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="sylas" data-name="Sylas" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Sylas)"><img src="_preview/ref/Sylas.jpg" alt="Sylas"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/sylas.png" alt="Sylas" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Sylas</div>
+        <div class="sub">sylas.png · id 517 · P1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="syndra" data-name="Syndra" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Syndra)"><img src="_preview/ref/Syndra.jpg" alt="Syndra"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/syndra.png" alt="Syndra" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Syndra</div>
+        <div class="sub">syndra.png · id 134 · P1 0.10 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="tahmkench" data-name="Tahm Kench" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (TahmKench)"><img src="_preview/ref/TahmKench.jpg" alt="TahmKench"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/tahmkench.png" alt="Tahm Kench" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Tahm Kench</div>
+        <div class="sub">tahmkench.png · id 223 · P1 0.20 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="taliyah" data-name="Taliyah" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Taliyah)"><img src="_preview/ref/Taliyah.jpg" alt="Taliyah"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/taliyah.png" alt="Taliyah" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Taliyah</div>
+        <div class="sub">taliyah.png · id 163 · P1 0.30 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="talon" data-name="Talon" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Talon)"><img src="_preview/ref/Talon.jpg" alt="Talon"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/talon.png" alt="Talon" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Talon</div>
+        <div class="sub">talon.png · id 91 · R1 0.20 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="taric" data-name="Taric" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Taric)"><img src="_preview/ref/Taric.jpg" alt="Taric"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/taric.png" alt="Taric" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Taric</div>
+        <div class="sub">taric.png · id 44 · W1 0.27 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="teemo" data-name="Teemo" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Teemo)"><img src="_preview/ref/Teemo.jpg" alt="Teemo"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/teemo.png" alt="Teemo" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Teemo</div>
+        <div class="sub">teemo.png · id 17 · P1 2.85 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="thresh" data-name="Thresh" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Thresh)"><img src="_preview/ref/Thresh.jpg" alt="Thresh"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/thresh.png" alt="Thresh" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Thresh</div>
+        <div class="sub">thresh.png · id 412 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="tristana" data-name="Tristana" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Tristana)"><img src="_preview/ref/Tristana.jpg" alt="Tristana"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/tristana.png" alt="Tristana" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Tristana</div>
+        <div class="sub">tristana.png · id 18 · W1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="trundle" data-name="Trundle" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Trundle)"><img src="_preview/ref/Trundle.jpg" alt="Trundle"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/trundle.png" alt="Trundle" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Trundle</div>
+        <div class="sub">trundle.png · id 48 · P1 0.23 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="tryndamere" data-name="Tryndamere" data-batch="e" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Tryndamere)"><img src="_preview/ref/Tryndamere.jpg" alt="Tryndamere"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/tryndamere.png" alt="Tryndamere" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Tryndamere</div>
+        <div class="sub">tryndamere.png · id 23 · Q1 2.33 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="twistedfate" data-name="Twisted Fate" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (TwistedFate)"><img src="_preview/ref/TwistedFate.jpg" alt="TwistedFate"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/twistedfate.png" alt="Twisted Fate" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Twisted Fate</div>
+        <div class="sub">twistedfate.png · id 4 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="twitch" data-name="Twitch" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Twitch)"><img src="_preview/ref/Twitch.jpg" alt="Twitch"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/twitch.png" alt="Twitch" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Twitch</div>
+        <div class="sub">twitch.png · id 29 · Q1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="udyr" data-name="Udyr" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Udyr)"><img src="_preview/ref/Udyr.jpg" alt="Udyr"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/udyr.png" alt="Udyr" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Udyr</div>
+        <div class="sub">udyr.png · id 77 · Q1 0.27 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="urgot" data-name="Urgot" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Urgot)"><img src="_preview/ref/Urgot.jpg" alt="Urgot"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/urgot.png" alt="Urgot" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Urgot</div>
+        <div class="sub">urgot.png · id 6 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="varus" data-name="Varus" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Varus)"><img src="_preview/ref/Varus.jpg" alt="Varus"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/varus.png" alt="Varus" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Varus</div>
+        <div class="sub">varus.png · id 110 · Q1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="vayne" data-name="Vayne" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Vayne)"><img src="_preview/ref/Vayne.jpg" alt="Vayne"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/vayne.png" alt="Vayne" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Vayne</div>
+        <div class="sub">vayne.png · id 67 · W1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="veigar" data-name="Veigar" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Veigar)"><img src="_preview/ref/Veigar.jpg" alt="Veigar"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/veigar.png" alt="Veigar" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Veigar</div>
+        <div class="sub">veigar.png · id 45 · P1 7.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="velkoz" data-name="Vel'Koz" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Velkoz)"><img src="_preview/ref/Velkoz.jpg" alt="Velkoz"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/velkoz.png" alt="Vel'Koz" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Vel'Koz</div>
+        <div class="sub">velkoz.png · id 161 · P1 5.13 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="vex" data-name="Vex" data-batch="e" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Vex)"><img src="_preview/ref/Vex.jpg" alt="Vex"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/vex.png" alt="Vex" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Vex</div>
+        <div class="sub">vex.png · id 711 · Q1 0.00 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="vi" data-name="Vi" data-batch="a" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Vi)"><img src="_preview/ref/Vi.jpg" alt="Vi"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/vi.png" alt="Vi" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Vi</div>
+        <div class="sub">vi.png · id 254 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="viego" data-name="Viego" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Viego)"><img src="_preview/ref/Viego.jpg" alt="Viego"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/viego.png" alt="Viego" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Viego</div>
+        <div class="sub">viego.png · id 234 · W1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="viktor" data-name="Viktor" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Viktor)"><img src="_preview/ref/Viktor.jpg" alt="Viktor"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/viktor.png" alt="Viktor" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Viktor</div>
+        <div class="sub">viktor.png · id 112 · P1 0.75 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="vladimir" data-name="Vladimir" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Vladimir)"><img src="_preview/ref/Vladimir.jpg" alt="Vladimir"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/vladimir.png" alt="Vladimir" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Vladimir</div>
+        <div class="sub">vladimir.png · id 8 · W1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="volibear" data-name="Volibear" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Volibear)"><img src="_preview/ref/Volibear.jpg" alt="Volibear"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/volibear.png" alt="Volibear" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Volibear</div>
+        <div class="sub">volibear.png · id 106 · P1 0.33 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="warwick" data-name="Warwick" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Warwick)"><img src="_preview/ref/Warwick.jpg" alt="Warwick"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/warwick.png" alt="Warwick" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Warwick</div>
+        <div class="sub">warwick.png · id 19 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="monkeyking" data-name="Wukong" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (MonkeyKing)"><img src="_preview/ref/MonkeyKing.jpg" alt="MonkeyKing"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/monkeyking.png" alt="Wukong" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Wukong</div>
+        <div class="sub">monkeyking.png · id 62 · E1 0.23 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="xayah" data-name="Xayah" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Xayah)"><img src="_preview/ref/Xayah.jpg" alt="Xayah"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/xayah.png" alt="Xayah" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Xayah</div>
+        <div class="sub">xayah.png · id 498 · R1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="xerath" data-name="Xerath" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Xerath)"><img src="_preview/ref/Xerath.jpg" alt="Xerath"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/xerath.png" alt="Xerath" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Xerath</div>
+        <div class="sub">xerath.png · id 101 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="xinzhao" data-name="Xin Zhao" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (XinZhao)"><img src="_preview/ref/XinZhao.jpg" alt="XinZhao"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/xinzhao.png" alt="Xin Zhao" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Xin Zhao</div>
+        <div class="sub">xinzhao.png · id 5 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+    <div class="card" data-key="yasuo" data-name="Yasuo" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Yasuo)"><img src="_preview/ref/Yasuo.jpg" alt="Yasuo"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/yasuo.png" alt="Yasuo" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Yasuo</div>
+        <div class="sub">yasuo.png · id 157 · P1 2.20 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="yone" data-name="Yone" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Yone)"><img src="_preview/ref/Yone.jpg" alt="Yone"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/yone.png" alt="Yone" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Yone</div>
+        <div class="sub">yone.png · id 777 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="yorick" data-name="Yorick" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Yorick)"><img src="_preview/ref/Yorick.jpg" alt="Yorick"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/yorick.png" alt="Yorick" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Yorick</div>
+        <div class="sub">yorick.png · id 83 · Q1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="yunara" data-name="Yunara" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Yunara)"><img src="_preview/ref/Yunara.jpg" alt="Yunara"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/yunara.png" alt="Yunara" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Yunara</div>
+        <div class="sub">yunara.png · id 804 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="yuumi" data-name="Yuumi" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Yuumi)"><img src="_preview/ref/Yuumi.jpg" alt="Yuumi"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/yuumi.png" alt="Yuumi" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Yuumi</div>
+        <div class="sub">yuumi.png · id 350 · P1 0.05 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="zaahen" data-name="Zaahen" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Zaahen)"><img src="_preview/ref/Zaahen.jpg" alt="Zaahen"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/zaahen.png" alt="Zaahen" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Zaahen</div>
+        <div class="sub">zaahen.png · id 904 · W1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="zac" data-name="Zac" data-batch="b" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Zac)"><img src="_preview/ref/Zac.jpg" alt="Zac"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/zac.png" alt="Zac" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Zac</div>
+        <div class="sub">zac.png · id 154 · E1 0.20 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="zed" data-name="Zed" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Zed)"><img src="_preview/ref/Zed.jpg" alt="Zed"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/zed.png" alt="Zed" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Zed</div>
+        <div class="sub">zed.png · id 238 · Q1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="zeri" data-name="Zeri" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Zeri)"><img src="_preview/ref/Zeri.jpg" alt="Zeri"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/zeri.png" alt="Zeri" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Zeri</div>
+        <div class="sub">zeri.png · id 221 · P1 0.25 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="ziggs" data-name="Ziggs" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Ziggs)"><img src="_preview/ref/Ziggs.jpg" alt="Ziggs"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/ziggs.png" alt="Ziggs" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Ziggs</div>
+        <div class="sub">ziggs.png · id 115 · Q1 0.15 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="zilean" data-name="Zilean" data-batch="b" data-problem="1" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Zilean)"><img src="_preview/ref/Zilean.jpg" alt="Zilean"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/zilean.png" alt="Zilean" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Zilean</div>
+        <div class="sub">zilean.png · id 26 · P1 0.17 с · батч B</div>
+      </div>
+    </div>
+    <div class="card" data-key="zoe" data-name="Zoe" data-batch="e" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Zoe)"><img src="_preview/ref/Zoe.jpg" alt="Zoe"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/zoe.png" alt="Zoe" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Zoe</div>
+        <div class="sub">zoe.png · id 142 · P1 0.10 с · батч E</div>
+      </div>
+    </div>
+    <div class="card" data-key="zyra" data-name="Zyra" data-batch="a" data-problem="0" tabindex="0">
+      <div class="badge">НЕВЕРНО</div>
+      <div class="imgs">
+        <div class="pic ref" title="Официальный эталон (Zyra)"><img src="_preview/ref/Zyra.jpg" alt="Zyra"><span>эталон</span></div>
+        <div class="pic frame"><img src="aim/zyra.png" alt="Zyra" loading="lazy"><span>кадр · с зоной</span></div>
+      </div>
+      <div class="meta">
+        <div class="name">Zyra</div>
+        <div class="sub">zyra.png · id 143 · P1 0.25 с · батч A</div>
+      </div>
+    </div>
+</main>
+<div class="empty" id="empty">В этой вкладке пока нет карточек.</div>
+<div class="toast" id="toast">Скопировано</div>
+<div class="bar">
+  <span class="count" id="count">Отмечено: 0</span>
+  <input id="list" readonly value="">
+  <button id="copy">Скопировать список</button>
+  <button id="reset" class="ghost">Сбросить</button>
+</div>
+<script>
+(function () {
+  const KEY = 'lol-model-audit-v1';
+  const cards = Array.from(document.querySelectorAll('.card'));
+  const listEl = document.getElementById('list');
+  const countEl = document.getElementById('count');
+  const toast = document.getElementById('toast');
+  let marked = new Set();
+  try { marked = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) {}
+  let filter = 'all';
+  try { filter = localStorage.getItem(KEY + '-filter') || 'all'; } catch (e) {}
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(Array.from(marked))); } catch (e) {}
+  }
+  function applyFilter() {
+    let shown = 0;
+    cards.forEach(c => {
+      const b = c.dataset.batch, p = c.dataset.problem === '1';
+      const ok = filter === 'all' || (filter === 'problem' && p)
+        || (filter === 'new' && (b === 'c' || b === 'd' || b === 'e'))
+        || (filter === b);
+      c.hidden = !ok;
+      if (ok) shown++;
+    });
+    document.querySelectorAll('#filters button').forEach(b => {
+      b.classList.toggle('active', b.dataset.filter === filter);
+    });
+    const em = document.getElementById('empty');
+    if (em) em.classList.toggle('show', shown === 0);
+  }
+  document.querySelectorAll('#filters button').forEach(b => {
+    b.addEventListener('click', () => {
+      filter = b.dataset.filter;
+      try { localStorage.setItem(KEY + '-filter', filter); } catch (e) {}
+      applyFilter();
+    });
+  });
+  function render() {
+    cards.forEach(c => c.classList.toggle('bad', marked.has(c.dataset.key)));
+    const keys = cards.filter(c => marked.has(c.dataset.key)).map(c => c.dataset.key);
+    countEl.textContent = 'Отмечено: ' + keys.length;
+    countEl.classList.toggle('has', keys.length > 0);
+    listEl.value = keys.join(', ');
+  }
+  cards.forEach(c => {
+    const toggle = () => {
+      const k = c.dataset.key;
+      if (marked.has(k)) marked.delete(k); else marked.add(k);
+      save(); render();
+    };
+    c.addEventListener('click', toggle);
+    c.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
+    });
+  });
+  function toastShow(t) {
+    toast.textContent = t; toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 1400);
+  }
+  document.getElementById('copy').addEventListener('click', async () => {
+    const txt = listEl.value;
+    if (!txt) { toastShow('Пока ничего не отмечено'); return; }
+    try { await navigator.clipboard.writeText(txt); toastShow('Скопировано'); }
+    catch (e) {
+      listEl.focus(); listEl.select();
+      try { document.execCommand('copy'); toastShow('Скопировано'); }
+      catch (e2) { toastShow('Выдели текст в поле и скопируй вручную'); }
+    }
+  });
+  document.getElementById('reset').addEventListener('click', () => {
+    marked.clear(); save(); render();
+  });
+  render();
+  applyFilter();
+})();
+</script>
+</body>
+</html>

@@ -75,10 +75,11 @@ DEFAULTS = {
              # каждом запуске.
              "all_champions": True,
              "all_champions_ttl_hours": 168,
-             # персональные данные (u.gg) перечитываем не чаще раза в 12 ч
+             # персональные данные (Blitz) перечитываем не чаще раза в 12 ч
              "personal_ttl_hours": 12,
-             # лента матчей одного аккаунта (по 20 матчей на страницу)
-             "personal_pages": 3},
+             # сколько последних рейтинговых матчей аккаунта берём для
+             # личной статистики (сначала текущий сезон, потом предыдущий)
+             "personal_matches": 100},
 }
 
 VALID_ROLES = ("top", "jungle", "mid", "adc", "support")
@@ -261,11 +262,33 @@ class Config:
                 name = str(a.get("name", "")).strip()
                 tag = str(a.get("tag", "")).strip().lstrip("#")
                 if region and name and tag:
-                    out.append({"region": _norm_region_code(region),
-                                "name": name, "tag": tag})
+                    d = {"region": _norm_region_code(region),
+                         "name": name, "tag": tag}
+                    # числовой id LeagueOfGraphs (полная история сезона):
+                    # необязателен, для новых аккаунтов добирается фолбэком
+                    try:
+                        lid = int(a.get("lolog_id") or 0)
+                    except (TypeError, ValueError):
+                        lid = 0
+                    if lid > 0:
+                        d["lolog_id"] = lid
+                    out.append(d)
         return out[:3]
 
     def set_accounts(self, accounts: list[dict]) -> None:
+        old: dict[tuple[str, str, str], int] = {}
+        for a in (self.data.get("accounts") or []):
+            if not isinstance(a, dict):
+                continue
+            try:
+                lid = int(a.get("lolog_id") or 0)
+            except (TypeError, ValueError):
+                lid = 0
+            if lid > 0:
+                k = (_norm_region_code(str(a.get("region", ""))),
+                     str(a.get("name", "")).strip().lower(),
+                     str(a.get("tag", "")).strip().lstrip("#").lower())
+                old[k] = lid
         clean = []
         for a in (accounts or [])[:3]:
             if not isinstance(a, dict):
@@ -274,7 +297,19 @@ class Config:
             name = str(a.get("name", "")).strip()
             tag = str(a.get("tag", "")).strip().lstrip("#")
             if region and name and tag:
-                clean.append({"region": region, "name": name, "tag": tag})
+                d = {"region": region, "name": name, "tag": tag}
+                try:
+                    lid = int(a.get("lolog_id") or 0)
+                except (TypeError, ValueError):
+                    lid = 0
+                if not lid:
+                    lid = old.get((_norm_region_code(region),
+                                   name.lower(), tag.lower()), 0)
+                if lid > 0:
+                    # сохраняем lolog_id, иначе после сохранения настроек
+                    # полная история аккаунта откатилась бы к 100 матчам Blitz
+                    d["lolog_id"] = lid
+                clean.append(d)
         self.data["accounts"] = clean
 
     @property

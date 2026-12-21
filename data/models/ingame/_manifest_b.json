@@ -1,0 +1,1430 @@
+[
+ {
+  "name": "Blitzcrank",
+  "cid": 53,
+  "key": "blitzcrank",
+  "file": "blitzcrank.png",
+  "slot": "P1",
+  "timestamp": 0.0,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0053/ability_0053_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   675,
+   190,
+   892,
+   400
+  ],
+  "out_size": [
+   155,
+   150
+  ],
+  "foot": [
+   0.544,
+   0.643
+  ],
+  "body": [
+   0.138,
+   0.105,
+   0.862,
+   0.819
+  ],
+  "notes": "P1 passive intro frame, clean standing pose, no shield cage"
+ },
+ {
+  "name": "Lulu",
+  "cid": 117,
+  "key": "lulu",
+  "file": "lulu.png",
+  "slot": "P1",
+  "timestamp": 0.47,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0117/ability_0117_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   780,
+   168,
+   936,
+   310
+  ],
+  "out_size": [
+   165,
+   150
+  ],
+  "foot": [
+   0.353,
+   0.859
+  ],
+  "body": [
+   0.154,
+   0.141,
+   0.673,
+   0.873
+  ],
+  "notes": "P1 opening frame: Lulu in red hat with staff, calm standing pose; Pix fairy glowing purple at upper right (x~843-911, y~186-223)"
+ },
+ {
+  "name": "Karma",
+  "cid": 43,
+  "key": "karma",
+  "file": "karma.png",
+  "slot": "W1",
+  "timestamp": 6.3,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0043/ability_0043_W1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   735,
+   105,
+   945,
+   295
+  ],
+  "out_size": [
+   166,
+   150
+  ],
+  "foot": [
+   0.395,
+   0.832
+  ],
+  "body": [
+   0.319,
+   0.147,
+   0.686,
+   0.853
+  ],
+  "notes": "W1 frame: Karma (dark hair, purple/white outfit, floating mantle ribbons, teal orb) standing calm after tether ends, no cast pose"
+ },
+ {
+  "name": "Milio",
+  "cid": 902,
+  "key": "milio",
+  "file": "milio.png",
+  "slot": "P1",
+  "timestamp": 0.2,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0902/ability_0902_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   720,
+   135,
+   880,
+   280
+  ],
+  "out_size": [
+   166,
+   150
+  ],
+  "foot": [
+   0.3,
+   0.8
+  ],
+  "body": [
+   0.244,
+   0.166,
+   0.756,
+   0.821
+  ],
+  "notes": "P1 opening frame: Milio (boy in red/gold with large round hearthfire censer on his back), calm idle, no VFX"
+ },
+ {
+  "name": "Nami",
+  "cid": 267,
+  "key": "nami",
+  "file": "nami.png",
+  "slot": "Q1",
+  "timestamp": 0.13,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0267/ability_0267_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   748,
+   148,
+   968,
+   314
+  ],
+  "out_size": [
+   199,
+   150
+  ],
+  "foot": [
+   0.427,
+   0.771
+  ],
+  "body": [
+   0.205,
+   0.175,
+   0.836,
+   0.807
+  ],
+  "notes": "Q1 opening frame: Nami floating idle with staff and tail fin, clean, subtle water glow at feet, wide centered crop"
+ },
+ {
+  "name": "Renata Glasc",
+  "cid": 888,
+  "key": "renata",
+  "file": "renata.png",
+  "slot": "Q1",
+  "timestamp": 0.13,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0888/ability_0888_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   465,
+   455,
+   635,
+   623
+  ],
+  "out_size": [
+   152,
+   150
+  ],
+  "foot": [
+   0.576,
+   0.851
+  ],
+  "body": [
+   0.265,
+   0.161,
+   0.724,
+   0.863
+  ],
+  "notes": "Q1 opening frame: Renata Glasc idle with chemtech arm pointing left, white hair and pack, no VFX, wide centered crop"
+ },
+ {
+  "name": "Sona",
+  "cid": 37,
+  "key": "sona",
+  "file": "sona.png",
+  "slot": "P1",
+  "timestamp": 0.23,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0037/ability_0037_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   725,
+   163,
+   920,
+   335
+  ],
+  "out_size": [
+   170,
+   150
+  ],
+  "foot": [
+   0.426,
+   0.831
+  ],
+  "body": [
+   0.138,
+   0.145,
+   0.862,
+   0.855
+  ],
+  "notes": "P1 opening frame: clean floating pose with etwahl, no aura VFX"
+ },
+ {
+  "name": "Soraka",
+  "cid": 16,
+  "key": "soraka",
+  "file": "soraka.png",
+  "slot": "Q1",
+  "timestamp": 0.13,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0016/ability_0016_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   690,
+   160,
+   880,
+   330
+  ],
+  "out_size": [
+   168,
+   150
+  ],
+  "foot": [
+   0.5,
+   0.865
+  ],
+  "body": [
+   0.279,
+   0.188,
+   0.716,
+   0.894
+  ],
+  "notes": "Q1 opening frame: Soraka idle with crescent staff, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Yuumi",
+  "cid": 350,
+  "key": "yuumi",
+  "file": "yuumi.png",
+  "slot": "P1",
+  "timestamp": 0.05,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0350/ability_0350_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   622,
+   162,
+   768,
+   285
+  ],
+  "out_size": [
+   178,
+   150
+  ],
+  "foot": [
+   0.534,
+   0.732
+  ],
+  "body": [
+   0.226,
+   0.163,
+   0.76,
+   0.683
+  ],
+  "notes": "P1 opening frame: Yuumi alone on her floating book before attaching, clean idle, wide centered crop"
+ },
+ {
+  "name": "Braum",
+  "cid": 201,
+  "key": "braum",
+  "file": "braum.png",
+  "slot": "Q1",
+  "timestamp": 2.73,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0201/ability_0201_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   690,
+   152,
+   888,
+   337
+  ],
+  "out_size": [
+   161,
+   150
+  ],
+  "foot": [
+   0.465,
+   0.854
+  ],
+  "body": [
+   0.152,
+   0.13,
+   0.848,
+   0.87
+  ],
+  "notes": "Q1 frame after throw: Braum standing idle with shield on arm, alone in view, clean, no VFX"
+ },
+ {
+  "name": "Leona",
+  "cid": 89,
+  "key": "leona",
+  "file": "leona.png",
+  "slot": "P1",
+  "timestamp": 0.27,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0089/ability_0089_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   660,
+   232,
+   849,
+   408
+  ],
+  "out_size": [
+   161,
+   150
+  ],
+  "foot": [
+   0.497,
+   0.847
+  ],
+  "body": [
+   0.106,
+   0.148,
+   0.831,
+   0.875
+  ],
+  "notes": "P1 opening frame: Leona idle with spear and sun shield, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Rakan",
+  "cid": 497,
+  "key": "rakan",
+  "file": "rakan.png",
+  "slot": "P1",
+  "timestamp": 0.23,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0497/ability_0497_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   622,
+   234,
+   774,
+   382
+  ],
+  "out_size": [
+   154,
+   150
+  ],
+  "foot": [
+   0.5,
+   0.797
+  ],
+  "body": [
+   0.224,
+   0.149,
+   0.776,
+   0.851
+  ],
+  "notes": "P1 opening frame: Rakan alone, flowing orange cape, calm stance, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Janna",
+  "cid": 40,
+  "key": "janna",
+  "file": "janna.png",
+  "slot": "Q1",
+  "timestamp": 0.2,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0040/ability_0040_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   750,
+   125,
+   950,
+   305
+  ],
+  "out_size": [
+   167,
+   150
+  ],
+  "foot": [
+   0.51,
+   0.85
+  ],
+  "body": [
+   0.305,
+   0.189,
+   0.705,
+   0.856
+  ],
+  "notes": "Q1 opening frame: Janna floating idle with bird staff and white hair plume, no VFX, centered crop"
+ },
+ {
+  "name": "Seraphine",
+  "cid": 147,
+  "key": "seraphine",
+  "file": "seraphine.png",
+  "slot": "Q1",
+  "timestamp": 0.2,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0147/ability_0147_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   735,
+   165,
+   943,
+   350
+  ],
+  "out_size": [
+   169,
+   150
+  ],
+  "foot": [
+   0.438,
+   0.73
+  ],
+  "body": [
+   0.197,
+   0.13,
+   0.812,
+   0.865
+  ],
+  "notes": "Q1 opening frame: Seraphine idle on her hovering stage platform (pink hair, blue/gold stage), clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Senna",
+  "cid": 235,
+  "key": "senna",
+  "file": "senna.png",
+  "slot": "E1",
+  "timestamp": 1.35,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0235/ability_0235_E1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   521,
+   379,
+   732,
+   574
+  ],
+  "out_size": [
+   162,
+   150
+  ],
+  "foot": [
+   0.555,
+   0.8
+  ],
+  "body": [
+   0.209,
+   0.123,
+   0.791,
+   0.877
+  ],
+  "notes": "E1 frame: Senna idle with ghost cloak and relic cannon, clean, mist VFX is outside crop, wide centered crop"
+ },
+ {
+  "name": "Vel'Koz",
+  "cid": 161,
+  "key": "velkoz",
+  "file": "velkoz.png",
+  "slot": "P1",
+  "timestamp": 5.13,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0161/ability_0161_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   714,
+   161,
+   928,
+   361
+  ],
+  "out_size": [
+   160,
+   150
+  ],
+  "foot": [
+   0.514,
+   0.705
+  ],
+  "body": [
+   0.196,
+   0.11,
+   0.804,
+   0.89
+  ],
+  "notes": "P1 frame: Vel'Koz floating idle with tentacles spread, clean, no beam VFX, wide centered crop"
+ },
+ {
+  "name": "Brand",
+  "cid": 63,
+  "key": "brand",
+  "file": "brand.png",
+  "slot": "P1",
+  "timestamp": 0.37,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0063/ability_0063_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   698,
+   144,
+   925,
+   345
+  ],
+  "out_size": [
+   169,
+   150
+  ],
+  "foot": [
+   0.419,
+   0.831
+  ],
+  "body": [
+   0.141,
+   0.129,
+   0.841,
+   0.856
+  ],
+  "notes": "P1 opening frame: Brand standing idle with arms spread and flames in hands, clean, no spell VFX, wide centered crop"
+ },
+ {
+  "name": "Zilean",
+  "cid": 26,
+  "key": "zilean",
+  "file": "zilean.png",
+  "slot": "P1",
+  "timestamp": 0.17,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0026/ability_0026_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   757,
+   159,
+   913,
+   315
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.481,
+   0.846
+  ],
+  "body": [
+   0.154,
+   0.154,
+   0.846,
+   0.859
+  ],
+  "notes": "P1 opening frame: Zilean (blue hair, red/dark robe, large golden clock on back), clean idle, no VFX"
+ },
+ {
+  "name": "Bard",
+  "cid": 432,
+  "key": "bard",
+  "file": "bard.png",
+  "slot": "P1",
+  "timestamp": 0.6,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0432/ability_0432_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   726,
+   176,
+   889,
+   346
+  ],
+  "out_size": [
+   144,
+   150
+  ],
+  "foot": [
+   0.485,
+   0.835
+  ],
+  "body": [
+   0.147,
+   0.141,
+   0.853,
+   0.859
+  ],
+  "notes": "P1 opening frame: Bard floating with chimes, clean, no spell VFX"
+ },
+ {
+  "name": "Taric",
+  "cid": 44,
+  "key": "taric",
+  "file": "taric.png",
+  "slot": "W1",
+  "timestamp": 0.27,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0044/ability_0044_W1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   712,
+   128,
+   932,
+   324
+  ],
+  "out_size": [
+   168,
+   150
+  ],
+  "foot": [
+   0.386,
+   0.781
+  ],
+  "body": [
+   0.236,
+   0.112,
+   0.764,
+   0.888
+  ],
+  "notes": "W1 opening frame: Taric alone with gem hammer and floating crystals, clean idle, no spell VFX, wide centered crop"
+ },
+ {
+  "name": "Rell",
+  "cid": 526,
+  "key": "rell",
+  "file": "rell.png",
+  "slot": "P1",
+  "timestamp": 0.2,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0526/ability_0526_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   679,
+   119,
+   921,
+   320
+  ],
+  "out_size": [
+   181,
+   150
+  ],
+  "foot": [
+   0.562,
+   0.841
+  ],
+  "body": [
+   0.157,
+   0.124,
+   0.843,
+   0.871
+  ],
+  "notes": "P1 opening frame: Rell mounted on armored steed with lance, idle, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Maokai",
+  "cid": 57,
+  "key": "maokai",
+  "file": "maokai.png",
+  "slot": "E1",
+  "timestamp": 0.2,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0057/ability_0057_E1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   705,
+   90,
+   979,
+   364
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.522,
+   0.861
+  ],
+  "body": [
+   0.19,
+   0.117,
+   0.828,
+   0.883
+  ],
+  "notes": "E1 opening frame: Maokai standing idle with full body (top branch included), wide centered crop, no spell VFX"
+ },
+ {
+  "name": "Poppy",
+  "cid": 78,
+  "key": "poppy",
+  "file": "poppy.png",
+  "slot": "P1",
+  "timestamp": 0.4,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0078/ability_0078_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   698,
+   140,
+   939,
+   301
+  ],
+  "out_size": [
+   225,
+   150
+  ],
+  "foot": [
+   0.432,
+   0.764
+  ],
+  "body": [
+   0.174,
+   0.211,
+   0.826,
+   0.789
+  ],
+  "notes": "P1 opening frame: Poppy idle with hammers, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Tahm Kench",
+  "cid": 223,
+  "key": "tahmkench",
+  "file": "tahmkench.png",
+  "slot": "P1",
+  "timestamp": 0.2,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0223/ability_0223_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   622,
+   96,
+   822,
+   276
+  ],
+  "out_size": [
+   167,
+   150
+  ],
+  "foot": [
+   0.48,
+   0.856
+  ],
+  "body": [
+   0.19,
+   0.133,
+   0.815,
+   0.867
+  ],
+  "notes": "P1 opening frame: Tahm Kench idle facing camera, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Galio",
+  "cid": 3,
+  "key": "galio",
+  "file": "galio.png",
+  "slot": "P1",
+  "timestamp": 0.17,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0003/ability_0003_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   685,
+   113,
+   931,
+   333
+  ],
+  "out_size": [
+   168,
+   150
+  ],
+  "foot": [
+   0.435,
+   0.864
+  ],
+  "body": [
+   0.183,
+   0.114,
+   0.805,
+   0.886
+  ],
+  "notes": "P1 opening frame: Galio idle with golden wings, clean, no spell VFX, wide centered crop"
+ },
+ {
+  "name": "Camille",
+  "cid": 164,
+  "key": "camille",
+  "file": "camille.png",
+  "slot": "P1",
+  "timestamp": 0.27,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0164/ability_0164_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   762,
+   114,
+   952,
+   304
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.479,
+   0.821
+  ],
+  "body": [
+   0.337,
+   0.126,
+   0.663,
+   0.874
+  ],
+  "notes": "P1 opening frame: Camille idle with blade legs, clean, no VFX (back 3/4 view as in source), centered square crop"
+ },
+ {
+  "name": "Udyr",
+  "cid": 77,
+  "key": "udyr",
+  "file": "udyr.png",
+  "slot": "Q1",
+  "timestamp": 0.27,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0077/ability_0077_Q1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   763,
+   195,
+   907,
+   339
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.438,
+   0.826
+  ],
+  "body": [
+   0.236,
+   0.153,
+   0.764,
+   0.847
+  ],
+  "notes": "Q1 opening frame: Udyr crouched idle stance, clean, no VFX, no health bar, centered square crop"
+ },
+ {
+  "name": "Zac",
+  "cid": 154,
+  "key": "zac",
+  "file": "zac.png",
+  "slot": "E1",
+  "timestamp": 0.2,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0154/ability_0154_E1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   824,
+   92,
+   994,
+   252
+  ],
+  "out_size": [
+   159,
+   150
+  ],
+  "foot": [
+   0.576,
+   0.85
+  ],
+  "body": [
+   0.153,
+   0.131,
+   0.841,
+   0.869
+  ],
+  "notes": "E1 opening frame: Zac idle with arms spread, clean green gooey body, no VFX, wide centered crop"
+ },
+ {
+  "name": "Fiddlesticks",
+  "cid": 9,
+  "key": "fiddlesticks",
+  "file": "fiddlesticks.png",
+  "slot": "R1",
+  "timestamp": 0.23,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0009/ability_0009_R1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   630,
+   120,
+   825,
+   305
+  ],
+  "out_size": [
+   158,
+   150
+  ],
+  "foot": [
+   0.431,
+   0.811
+  ],
+  "body": [
+   0.159,
+   0.13,
+   0.841,
+   0.87
+  ],
+  "notes": "R1 opening frame: Fiddlesticks standing idle with sickle raised, clean, no red glow VFX, wide centered crop"
+ },
+ {
+  "name": "Gragas",
+  "cid": 79,
+  "key": "gragas",
+  "file": "gragas.png",
+  "slot": "P1",
+  "timestamp": 0.17,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0079/ability_0079_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   572,
+   234,
+   805,
+   449
+  ],
+  "out_size": [
+   163,
+   150
+  ],
+  "foot": [
+   0.498,
+   0.851
+  ],
+  "body": [
+   0.21,
+   0.13,
+   0.79,
+   0.87
+  ],
+  "notes": "P1 opening frame: Gragas alone, idle with barrel on back, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Trundle",
+  "cid": 48,
+  "key": "trundle",
+  "file": "trundle.png",
+  "slot": "P1",
+  "timestamp": 0.23,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0048/ability_0048_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   641,
+   161,
+   871,
+   388
+  ],
+  "out_size": [
+   152,
+   150
+  ],
+  "foot": [
+   0.648,
+   0.872
+  ],
+  "body": [
+   0.2,
+   0.115,
+   0.8,
+   0.885
+  ],
+  "notes": "P1 opening frame: Trundle idle with ice club on shoulder, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Volibear",
+  "cid": 106,
+  "key": "volibear",
+  "file": "volibear.png",
+  "slot": "P1",
+  "timestamp": 0.33,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0106/ability_0106_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   595,
+   229,
+   781,
+   399
+  ],
+  "out_size": [
+   164,
+   150
+  ],
+  "foot": [
+   0.522,
+   0.841
+  ],
+  "body": [
+   0.199,
+   0.129,
+   0.801,
+   0.871
+  ],
+  "notes": "P1 opening frame: Volibear idle armored white bear, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Wukong",
+  "cid": 62,
+  "key": "monkeyking",
+  "file": "monkeyking.png",
+  "slot": "E1",
+  "timestamp": 0.23,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0062/ability_0062_E1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   743,
+   166,
+   905,
+   326
+  ],
+  "out_size": [
+   152,
+   150
+  ],
+  "foot": [
+   0.549,
+   0.806
+  ],
+  "body": [
+   0.173,
+   0.175,
+   0.827,
+   0.825
+  ],
+  "notes": "E1 opening frame: Wukong idle with staff across shoulders, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Rek'Sai",
+  "cid": 421,
+  "key": "reksai",
+  "file": "reksai.png",
+  "slot": "R1",
+  "timestamp": 0.37,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0421/ability_0421_R1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   700,
+   200,
+   921,
+   386
+  ],
+  "out_size": [
+   178,
+   150
+  ],
+  "foot": [
+   0.475,
+   0.817
+  ],
+  "body": [
+   0.136,
+   0.134,
+   0.864,
+   0.866
+  ],
+  "notes": "R1 opening frame: Rek'Sai unburrowed idle/walking on lane, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Nunu & Willump",
+  "cid": 20,
+  "key": "nunu",
+  "file": "nunu.png",
+  "slot": "P1",
+  "timestamp": 0.23,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0020/ability_0020_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   720,
+   130,
+   930,
+   330
+  ],
+  "out_size": [
+   158,
+   150
+  ],
+  "foot": [
+   0.505,
+   0.855
+  ],
+  "body": [
+   0.229,
+   0.13,
+   0.781,
+   0.87
+  ],
+  "notes": "P1 opening frame: Nunu & Willump idle (white yeti with boy in orange hat), clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Ivern",
+  "cid": 427,
+  "key": "ivern",
+  "file": "ivern.png",
+  "slot": "P1",
+  "timestamp": 0.23,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0427/ability_0427_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   632,
+   113,
+   852,
+   327
+  ],
+  "out_size": [
+   154,
+   150
+  ],
+  "foot": [
+   0.5,
+   0.879
+  ],
+  "body": [
+   0.336,
+   0.112,
+   0.718,
+   0.888
+  ],
+  "notes": "P1 opening frame: Ivern walking (green leaf head, trunk body, branch arm raised), clean, no spell VFX, wide centered crop"
+ },
+ {
+  "name": "Bel'Veth",
+  "cid": 200,
+  "key": "belveth",
+  "file": "belveth.png",
+  "slot": "P1",
+  "timestamp": 0.5,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0200/ability_0200_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   440,
+   292,
+   740,
+   483
+  ],
+  "out_size": [
+   236,
+   150
+  ],
+  "foot": [
+   0.507,
+   0.712
+  ],
+  "body": [
+   0.14,
+   0.126,
+   0.86,
+   0.874
+  ],
+  "notes": "P1 opening frame: Bel'Veth idle with purple wing-blades spread; her Remora is outside crop to the right; clean, no VFX"
+ },
+ {
+  "name": "Briar",
+  "cid": 233,
+  "key": "briar",
+  "file": "briar.png",
+  "slot": "P1",
+  "timestamp": 0.23,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0233/ability_0233_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   613,
+   172,
+   783,
+   338
+  ],
+  "out_size": [
+   154,
+   150
+  ],
+  "foot": [
+   0.429,
+   0.837
+  ],
+  "body": [
+   0.165,
+   0.151,
+   0.841,
+   0.849
+  ],
+  "notes": "P1 opening frame: Briar idle with her pillory/restraint on back, clean, no VFX, wide centered crop"
+ },
+ {
+  "name": "Lillia",
+  "cid": 876,
+  "key": "lillia",
+  "file": "lillia.png",
+  "slot": "P1",
+  "timestamp": 0.13,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0876/ability_0876_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   707,
+   82,
+   887,
+   246
+  ],
+  "out_size": [
+   165,
+   150
+  ],
+  "foot": [
+   0.461,
+   0.805
+  ],
+  "body": [
+   0.278,
+   0.116,
+   0.722,
+   0.835
+  ],
+  "notes": "P1 opening frame: Lillia idle (deer-centaur with blossom staff), clean, no spell VFX, wide centered crop"
+ },
+ {
+  "name": "Taliyah",
+  "cid": 163,
+  "key": "taliyah",
+  "file": "taliyah.png",
+  "slot": "P1",
+  "timestamp": 0.3,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0163/ability_0163_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   765,
+   128,
+   895,
+   248
+  ],
+  "out_size": [
+   162,
+   150
+  ],
+  "foot": [
+   0.438,
+   0.733
+  ],
+  "body": [
+   0.231,
+   0.142,
+   0.762,
+   0.85
+  ],
+  "notes": "P1 opening frame: Taliyah walking alone on stone ledge, clean, no VFX, centered crop (boyish short hair, red/cream outfit)"
+ },
+ {
+  "name": "Qiyana",
+  "cid": 246,
+  "key": "qiyana",
+  "file": "qiyana.png",
+  "slot": "P1",
+  "timestamp": 0.17,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0246/ability_0246_P1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   640,
+   280,
+   778,
+   418
+  ],
+  "out_size": [
+   150,
+   150
+  ],
+  "foot": [
+   0.457,
+   0.819
+  ],
+  "body": [
+   0.145,
+   0.167,
+   0.855,
+   0.848
+  ],
+  "notes": "P1 opening frame: Qiyana idle with her circular ring blade, clean, no VFX, centered square crop"
+ },
+ {
+  "name": "Talon",
+  "cid": 91,
+  "key": "talon",
+  "file": "talon.png",
+  "slot": "R1",
+  "timestamp": 0.2,
+  "source_video": "https://lol.dyn.riotcdn.net/x/videos/champion-abilities/0091/ability_0091_R1.mp4",
+  "source_size": [
+   1056,
+   720
+  ],
+  "crop": [
+   693,
+   209,
+   848,
+   354
+  ],
+  "out_size": [
+   160,
+   150
+  ],
+  "foot": [
+   0.419,
+   0.807
+  ],
+  "body": [
+   0.239,
+   0.138,
+   0.761,
+   0.862
+  ],
+  "notes": "R1 opening frame: Talon standing idle (blue/red hooded cloak, blade over shoulder), alone in view, clean, no VFX"
+ }
+]

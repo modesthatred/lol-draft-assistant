@@ -166,6 +166,36 @@ DD_ITEM = "https://ddragon.leagueoflegends.com/cdn/{v}/img/item/{i}.png"
 PATCH_CHECK_EVERY = 6 * 3600
 
 
+def shop_copy_text(name: str, all_names) -> str:
+    """Что скопировать для вставки в поиск магазина LoL.
+
+    Если первое слово названия уникально среди всех предметов — копируем
+    только его («Protoplasm Harness» → «Protoplasm»); если слово общее
+    («Doran's Blade» / «Doran's Ring» / «Doran's Shield») — копируем полное
+    название. Работает для любого языка: слово берётся из названия как есть,
+    поэтому русские названия (когда появятся) копируются по-русски.
+    """
+    n = str(name or "").strip()
+    if not n:
+        return ""
+    parts = n.split()
+    if len(parts) == 1:
+        return n
+    first = parts[0].strip(".,;:!?").lower()
+    same = 0
+    seen: set[str] = set()
+    for other in all_names or ():
+        o = str(other or "").strip()
+        if not o or o in seen:
+            continue
+        seen.add(o)
+        if o.split()[0].strip(".,;:!?").lower() == first:
+            same += 1
+            if same > 1:
+                break
+    return parts[0] if same <= 1 else n
+
+
 def build_for_pick(draft, cache, config, champs) -> dict | None:
     """Билд для пика, который уйдёт в игру.
 
@@ -206,10 +236,14 @@ def build_for_pick(draft, cache, config, champs) -> dict | None:
     patch = (items[0].get("patch") or cache.get_state("patch") or "").strip()
     if not patch:
         return None
+    names = cache.item_names()
+    all_names = list(names.values())
 
     def entry(row: dict) -> dict:
         iid = row.get("item_id") or 0
-        return {"item_id": iid, "name": row.get("name") or "",
+        nm = row.get("name") or names.get(iid, "")
+        return {"item_id": iid, "name": nm,
+                "copy": shop_copy_text(nm, all_names),
                 "win_rate": row.get("win_rate") or 0.0,
                 "url": DD_ITEM.format(v=patch, i=iid) if iid else ""}
 
@@ -233,36 +267,95 @@ def build_for_pick(draft, cache, config, champs) -> dict | None:
     # Вторая линия предметов — моя собственная история (u.gg): чем я реально
     # забираю игру на этом чемпионе/роли. Считается из матчей игрока, поэтому
     # пустая, пока аккаунты не заданы (см. настройки).
-    personal = cache.player_items(cid, role, limit=config.items_count)
+    # Только завершённые предметы (без тринкетов/зелий/вардов) — иначе в
+    # «моей истории» первым висел Farsight Alteration с 60+ играми.
+    personal = cache.player_items(cid, role, limit=config.items_count,
+                                  big_only=True)
     if personal:
-        names = cache.item_names()
-        build["personal"] = [
-            {"item_id": p["item_id"],
-             "name": names.get(p["item_id"], ""),
-             "games": p["cnt"],
-             "url": DD_ITEM.format(v=patch, i=p["item_id"])
-                    if p["item_id"] else ""}
-            for p in personal]
+        def pstat(p):
+            g, w, n = int(p.get("games") or 0), int(p.get("wins") or 0), \
+                p.get("cnt") or 0
+            if g > 0:
+                return f"{round(100 * w / g)}% · {n}и"
+            return f"{n}и"
+
+        build["personal"] = []
+        for p in personal:
+            nm = names.get(p["item_id"], "") or str(p.get("name") or "")
+            build["personal"].append({
+                "item_id": p["item_id"], "name": nm,
+                "copy": shop_copy_text(nm, all_names),
+                "games": p["cnt"],
+                "win_rate": (round(100 * p["wins"] / p["games"])
+                             if p.get("games") else None),
+                "stat": pstat(p),
+                "url": DD_ITEM.format(v=patch, i=p["item_id"])
+                       if p["item_id"] else ""})
+        # сколько моих игр на этом чемпионе/роли посчитано в «моих»
+        build["personal_games"] = cache.player_champ_games(cid, role)
         # мета-билд lolalytics по линии — «второе мнение» рядом с линией op.gg
         meta = cache.meta_items(cid, role, limit=config.items_count)
         if meta:
-            build["meta"] = [
-                {"item_id": m["item_id"], "name": m.get("name") or
-                 names.get(m["item_id"], ""),
-                 "patch": m.get("patch", "")}
-                for m in meta]
+            build["meta"] = []
+            for m in meta:
+                nm = m.get("name") or names.get(m["item_id"], "")
+                build["meta"].append({
+                    "item_id": m["item_id"], "name": nm,
+                    "copy": shop_copy_text(nm, all_names),
+                    "patch": m.get("patch", ""),
+                    "url": DD_ITEM.format(v=patch, i=m["item_id"])
+                           if m["item_id"] else ""})
     return build
 
 
-def pre_draft_summary(cache, config, role: str, champs) -> dict:
-    """Сводка до драфта: до 4 мейнов, у каждого 3 строки напротив иконки.
+def _rune_icon_url(cache, rune_id: int, meta: dict | None = None) -> str:
+    """PNG-иконка руны (32-64 px) с OP.GG CDN: Tk не читает webp lolalytics."""
+    try:
+        rid = int(rune_id or 0)
+    except (TypeError, ValueError):
+        rid = 0
+    if not rid:
+        return ""
+    meta_url = str((meta or {}).get("url") or "").split("?", 1)[0]
+    if (meta_url.endswith(".png")
+            and int((meta or {}).get("rune_id") or 0) == rid):
+        return meta_url
+    ver = ""
+    m = re.search(r"/lol/(\d+\.\d+\.\d+)/", meta_url)
+    if m:
+        ver = m.group(1)
+    if not ver:
+        try:
+            ver = str(cache.get_state("patch") or "")
+        except Exception:                              # noqa: BLE001
+            ver = ""
+    if not re.fullmatch(r"\d+\.\d+\.\d+", ver or ""):
+        ver = "16.24.1"
+    return (f"https://opgg-static.akamaized.net/meta/images/lol/"
+            f"{ver}/perk/{rid}.png")
 
-    По каждому мейну роли:
-      • баны — мои топ-3 (с кем именно на нём проигрываю) и общие топ-3
-        (кого баню против него по мете);
-      • предметы — мои топ-3 больших + ботинки, и общие топ-3 по винрейту
-        + ботинки;
-      • руна — главная по линии (общая).
+
+def _wr_pct(wins, games) -> float | None:
+    try:
+        g = int(games or 0)
+        w = int(wins or 0)
+    except (TypeError, ValueError):
+        return None
+    return round(100.0 * w / g, 1) if g > 0 else None
+
+
+def pre_draft_summary(cache, config, role: str, champs) -> dict:
+    """Сводка до драфта: до 4 мейнов, у каждого 3 ряда иконок.
+
+    Ряды: баны, предметы (3 больших + ботинки), руны. В каждом ряду две
+    группы по 3 иконки (в предметах — 3 + ботинки): «профиль» (моя история
+    из загруженных аккаунтов) и «мета» (общая статистика). Под иконкой —
+    только винрейт в процентах, без текстовых названий.
+
+    Руны: «профиль» — моя главная руна с лучшим винрейтом (с порогом по
+    числу игр, чтобы 1–2 матча не выносили случайную руну), «мета» —
+    рекомендуемая главная руна роли с OP.GG (с винрейтом и популярностью).
+
     Всё из локальной базы: во время показа сеть не трогаем.
     """
     pool_names = config.pool_for(role) if role else []
@@ -272,10 +365,14 @@ def pre_draft_summary(cache, config, role: str, champs) -> dict:
                for cid, c in (champs.items() if isinstance(champs, dict)
                               else [])}
     item_names = cache.item_names()
+    all_item_names = list(item_names.values())
     patch = cache.get_state("patch") or "latest"
 
     def item_url(iid) -> str:
         return DD_ITEM.format(v=patch, i=iid) if iid else ""
+
+    def item_copy(nm: str) -> str:
+        return shop_copy_text(nm, all_item_names)
 
     def champ_row(cid: int) -> dict:
         c = champs.get(cid) if isinstance(champs, dict) else None
@@ -283,17 +380,30 @@ def pre_draft_summary(cache, config, role: str, champs) -> dict:
         icon = getattr(c, "icon", "")
 
         # --- баны мои: против кого я проигрываю на этом чемпионе ---
-        mine = cache.player_losses(role, cid=cid)
+        # 1 поражение — это шум, а не закономерность: показываем только
+        # соперников с >= 2 поражениями.
+        mine = [r for r in cache.player_losses(role, cid=cid)
+                if int(r.get("games") or 0) >= 2]
+        # Сначала те, кому я проиграл больше всего встреч, затем — по доле
+        # поражений. Раньше сортировка по проценту выносила наверх 1–4, но
+        # могла спрятать 0–3 за 1–3 с чуть меньшим процентом.
+        mine.sort(key=lambda r: (-r["losses"], -r["loss_rate"]))
         mine_bans = []
         for row in mine[:3]:
             o = champs.get(row["opp_id"]) if isinstance(champs, dict) \
                 else None
+            wins = row["games"] - row["losses"]
             mine_bans.append({
                 "cid": row["opp_id"],
                 "name": getattr(o, "name", f"#{row['opp_id']}"),
                 "icon": getattr(o, "icon", ""),
                 "value": row["losses"], "games": row["games"],
-                "loss_rate": round(row["loss_rate"] * 100)})
+                "loss_rate": round(row["loss_rate"] * 100),
+                # В сводке под иконкой бана везде один смысл: винрейт
+                # соперника ПРОТИВ моего чемпиона (как и в мета-банах).
+                "win_rate": _wr_pct(row["losses"], row["games"]),
+                "stats": f"{wins}–{row['losses']} "
+                         f"({round(100 * wins / row['games'])}%)"})
 
         # --- баны общие: кто мете бьёт этого чемпиона ---
         mu = cache.matchups(cid) or {}
@@ -302,16 +412,26 @@ def pre_draft_summary(cache, config, role: str, champs) -> dict:
             by_rate = sorted(mu.items(),
                              key=lambda kv: kv[1].get("win_rate")
                              if kv[1].get("win_rate") is not None else 99)
-            for opp_id, d in by_rate[:3]:
+            for opp_id, d in by_rate:
                 wr = d.get("win_rate")
                 if wr is None:
+                    continue
+                # Только соперники, которые реально играют на нашей роли:
+                # иначе в лесном пуле всплывают Сенна/Браум с топ/саппорт-
+                # страниц контрпиков. Если роль соперника неизвестна (None),
+                # тоже не берём: проверить, что он не с чужой роли, нельзя.
+                opp_role = cache.counter_role(opp_id)
+                if role and opp_role != role:
                     continue
                 o = champs.get(opp_id) if isinstance(champs, dict) else None
                 rivals.append({
                     "cid": opp_id,
                     "name": getattr(o, "name", f"#{opp_id}"),
                     "icon": getattr(o, "icon", ""),
-                    "value": round(100 - wr)})
+                    "value": round(100 - wr),
+                    "win_rate": round(100.0 - wr, 1)})
+                if len(rivals) >= 3:
+                    break
             rivals.sort(key=lambda r: -r["value"])
 
         # --- предметы ---
@@ -319,38 +439,118 @@ def pre_draft_summary(cache, config, role: str, champs) -> dict:
         my_boots = cache.player_boots(cid, role)
         his_items = cache.rival_items(cid, role, limit=3)
         his_boots = cache.rival_boots(cid, role)
-        rune = cache.rune(cid, role)
 
+        def my_item_row(i):
+            g, w, n = int(i.get("games") or 0), int(i.get("wins") or 0), \
+                i.get("cnt") or 0
+            stat = f"{round(100 * w / g)}% · {n}и" if g > 0 else f"{n}и"
+            nm = item_names.get(i["item_id"], "")
+            return {"item_id": i["item_id"], "name": nm,
+                    "copy": item_copy(nm),
+                    "games": n,
+                    "win_rate": _wr_pct(w, g),
+                    "stats": stat,
+                    "url": item_url(i["item_id"])}
+
+        # --- руны: рекомендуемая мета (OP.GG) + моя лучшая по винрейту ---
+        rune_raw = cache.rune(cid, role)
+        rune = None
+        if rune_raw:
+            rwr = rune_raw.get("win_rate")
+            try:
+                rwr = (float(rwr) if rwr is not None and float(rwr) > 0
+                       else None)
+            except (TypeError, ValueError):
+                rwr = None
+            rune = {
+                "rune_id": rune_raw.get("rune_id"),
+                "name": rune_raw.get("name") or "",
+                "url": _rune_icon_url(cache, rune_raw.get("rune_id"),
+                                      rune_raw),
+                "win_rate": rwr,
+                "pick_rate": rune_raw.get("pick_rate"),
+                "games": int(rune_raw.get("games") or 0),
+                "source": rune_raw.get("source") or "",
+                "extra": rune_raw.get("extra") or {},
+            }
+        # Личные руны: до 4 главных рун, которыми я реально играл чаще всего
+        # (сортировка по числу игр из cache.player_runes), у каждой — мой
+        # винрейт этой руной. Раньше показывалась одна «лучшая по винрейту»
+        # (у Шена это оказался Grasp с 88 играми против 434 у Guardian) —
+        # пользователь справедливо ждал все частые руны.
+        my_runes: list[dict] = []
+        try:
+            prunes = cache.player_runes(cid, role) or []
+        except Exception:                              # noqa: BLE001
+            prunes = []
+        for r in prunes[:4]:
+            g = int(r.get("games") or 0)
+            w = int(r.get("wins") or 0)
+            my_runes.append({
+                "rune_id": r["rune_id"],
+                "name": r.get("name") or "",
+                "url": _rune_icon_url(cache, r["rune_id"], rune),
+                "win_rate": _wr_pct(w, g),
+                "games": g,
+                "wins": w,
+            })
+
+        try:
+            champ_games = int(cache.player_champ_games(cid, role))
+        except Exception:                              # noqa: BLE001
+            champ_games = 0
+        mine_boots_entry = None
+        if my_boots:
+            nb = item_names.get(my_boots["item_id"], "")
+            mine_boots_entry = {
+                "item_id": my_boots["item_id"], "name": nb,
+                "copy": item_copy(nb),
+                "games": int(my_boots.get("games") or 0),
+                "wins": int(my_boots.get("wins") or 0),
+                "win_rate": _wr_pct(my_boots.get("wins"),
+                                    my_boots.get("games")),
+                "url": item_url(my_boots["item_id"])}
+        rival_boots_entry = None
+        if his_boots:
+            rb = his_boots.get("name", "")
+            rival_boots_entry = {
+                "item_id": his_boots["item_id"], "name": rb,
+                "copy": item_copy(rb),
+                "win_rate": (float(his_boots["win_rate"])
+                             if his_boots.get("win_rate") else None),
+                "url": item_url(his_boots["item_id"])}
+        rival_items_out = []
+        for i in his_items:
+            ni = i.get("name") or item_names.get(i["item_id"], "")
+            rival_items_out.append({
+                "item_id": i["item_id"], "name": ni, "copy": item_copy(ni),
+                "win_rate": (float(i["win_rate"])
+                             if i.get("win_rate") else None),
+                "games": int(i.get("games") or 0),
+                "url": item_url(i["item_id"])})
         return {"cid": cid, "name": name, "icon": icon,
+                "champ_games": champ_games,
                 "mine_bans": mine_bans, "rival_bans": rivals,
-                "mine_items": [{"item_id": i["item_id"],
-                                "name": item_names.get(i["item_id"], ""),
-                                "games": i["cnt"],
-                                "url": item_url(i["item_id"])}
-                               for i in my_items],
-                "mine_boots": ({"item_id": my_boots["item_id"],
-                                "name": item_names.get(my_boots["item_id"],
-                                                       ""),
-                                "url": item_url(my_boots["item_id"])}
-                               if my_boots else None),
-                "rival_items": [{"item_id": i["item_id"],
-                                 "name": i.get("name") or
-                                 item_names.get(i["item_id"], ""),
-                                 "win_rate": i.get("win_rate") or 0,
-                                 "url": item_url(i["item_id"])}
-                                for i in his_items],
-                "rival_boots": ({"item_id": his_boots["item_id"],
-                                 "name": his_boots.get("name", ""),
-                                 "url": item_url(his_boots["item_id"])}
-                                if his_boots else None),
-                "rune": rune}
+                "mine_items": [my_item_row(i) for i in my_items],
+                "mine_boots": mine_boots_entry,
+                "rival_items": rival_items_out,
+                "rival_boots": rival_boots_entry,
+                "rune": rune, "my_runes": my_runes}
 
     mains: list[dict] = []
     for name in pool_names[:4]:
         cid = by_name.get(str(name).lower())
         if cid is not None:
             mains.append(champ_row(cid))
-    return {"role": role, "mains": mains, "patch": patch}
+    # сколько матчей реально лежит в персональной истории (для подписи
+    # «мои: N игр», чтобы было видно, что это не 30 игр одного патча)
+    try:
+        mine_games = sum(int(a.get("games") or 0) for a in cache.accounts()
+                         if a.get("ok"))
+    except Exception:                              # noqa: BLE001
+        mine_games = 0
+    return {"role": role, "mains": mains, "patch": patch,
+            "mine_games": mine_games}
 
 
 def render_header(draft, config, n, role: str = "") -> str:
@@ -421,22 +621,31 @@ def render_extra(draft, champs, config, role: str, status: dict | None,
 
         extra["ban_advice"] = [
             {"cid": p.cid, "name": p.name, "icon": icon(p.cid),
+             # винрейт кандидата ПРОТИВ моего пула: counter_dev — среднее
+             # (50 - мой_WR против него), значит его WR = 50 + counter_dev
+             "win_rate": (round(50.0 + float(p.counter_dev or 0.0), 1)
+                          if getattr(p, "counters_used", 0) else None),
              "note": " · ".join(p.notes[:2])}
             for p in ban_advice(pool, draft, champs, cache, config,
                                 role=role)
         ]
     # Вторая колонка банов — «с кем я сам проигрываю»: личная статистика
-    # из u.gg по аккаунтам игрока. Общий совет сверху отвечает «кого надо
+    # из аккаунтов игрока. Общий совет сверху отвечает «кого надо
     # банить по мете», этот — «кто лично ломает мне драфт».
     personal_bans = cache.player_losses(role)
     if personal_bans:
-        extra["personal_bans"] = [
-            {"cid": row["opp_id"], "name": name(row["opp_id"]),
-             "icon": icon(row["opp_id"]),
-             "note": f"проигрышей {row['losses']}/{row['games']}"}
-            for row in personal_bans[:3]
-            if row["losses"] >= 1 and (row["games"]) >= 2
-        ]
+        p_rows = [row for row in personal_bans
+                  if row["losses"] >= 1 and row["games"] >= 2][:3]
+        if p_rows:
+            extra["personal_bans"] = [
+                {"cid": row["opp_id"], "name": name(row["opp_id"]),
+                 "icon": icon(row["opp_id"]),
+                 # винрейт соперника против меня = доля моих поражений
+                 "win_rate": round(100.0 * row["losses"] / row["games"], 1),
+                 "losses": row["losses"], "games": row["games"],
+                 "note": f"проигрышей {row['losses']}/{row['games']}"}
+                for row in p_rows
+            ]
     # Блок «вне пула»: топ пиков помимо мейнов для активной роли. Data есть
     # только после расширенного синка, поэтому молча пустой, пока она не
     # собрана (см. sync_role_candidates).
@@ -567,19 +776,20 @@ class App:
         return bool(seen and known and seen != known)
 
     def needs_sync(self) -> bool:
-        # устаревание проверяем по всем пулам: переключился на другую роль —
-        # а статистики для неё ещё нет, и оверлей покажет пустоту
-        every = [p for pool in self.pools.values() for p in pool]
+        """Нужен ли полный синк меты. Без таймера «раз в сутки»: внутри
+        одного патча контрпики/синергии/предметы не меняются, поэтому
+        перекачиваем только если данных нет, патч реально сменился или
+        изменился пул (новый чемпион без данных). Сеть здесь не трогаем."""
+        # Только пул активной роли: sync() качает именно config.pool. Раньше
+        # здесь перебирались ВСЕ роли (включая support-пул), и чемпионы вроде
+        # Lux/Shaco/Morgana навсегда оставались «без данных» — из-за этого
+        # needs_sync() был True при каждом запуске и полный синк запускался
+        # снова и снова.
+        every = list(self.pool_for(self.config.role))
         for p in every:
-            if self.cache.is_stale(p.cid,
-                                   float(self.config.sync.get(
-                                       "max_age_hours", 24))):
+            if self.cache.last_update(p.cid) is None or \
+                    not self.cache.counter_role(p.cid):
                 return True
-        # патч мог смениться, а по времени база ещё свежая
-        try:
-            self.refresh_patch()
-        except Exception:                             # noqa: BLE001
-            log.exception("patch check failed")
         if self.patch_changed():
             log.info("patch changed: %s -> %s", self.cache.get_state("patch"),
                      self.cache.get_state("patch_seen"))
@@ -587,10 +797,7 @@ class App:
         if self.config.items.get("enabled", True):
             for p in every:
                 role = self.cache.counter_role(p.cid) or self.config.role
-                if self.cache.items_stale(
-                        p.cid, role,
-                        float(self.config.sync.get("max_age_hours", 24)),
-                        self.cache.get_state("patch_seen") or ""):
+                if not self.cache.has_items(p.cid, role):
                     return True
         return False
 
@@ -663,18 +870,26 @@ class App:
         info.update(dict(self._sync_state))
         return info
 
-    def do_sync(self, force=True, progress=None) -> None:
+    def do_sync(self, force=True, progress=None, extended=True) -> None:
         def default(msg):
             say("   " + msg)
         report = sync(self.config, self.cache, force=force,
                       progress=progress or default,
-                      draft_active=self._draft_active)
+                      draft_active=self._draft_active,
+                      extended=extended)
         self.last_sync_summary = report.summary()
         say("Готово: " + self.last_sync_summary)
         self.last_sync_failed = report.failed
         for name, err in report.failed:
             log.warning("sync fail %s: %s", name, err)
             say(f"  ! {name}: {str(err)[:120]}")
+        # отметка о проверке патча: теперь needs_sync() не ходит в сеть
+        try:
+            if report.patch:
+                self.cache.set_state("patch_seen", report.patch)
+            self.cache.set_state("patch_checked_at", str(time.time()))
+        except Exception:                            # noqa: BLE001
+            log.debug("patch state save failed", exc_info=True)
         # персональная история игрока и мета-предметы lolalytics: отдельная
         # стадия с собственным TTL (по умолчанию 12 ч) — не тащим при каждом
         # запуске, но и не держим вечно устаревшими
@@ -694,8 +909,8 @@ class App:
         """Первый запуск / устаревший кэш — обновляем сами, в фоне,
         чтобы окно не ждало сеть."""
         if not self.needs_sync() and not self._force_sync:
-            self._personal_sync_if_needed(on_status=on_status,
-                                          on_done=on_done)
+            self._personal_sync_if_needed(on_status=on_status, on_done=None)
+            self._patch_check_if_needed(on_done=on_done)
             return None
 
         def worker():
@@ -707,12 +922,24 @@ class App:
                 if on_status:
                     on_status("обновляю статистику с OP.GG…")
 
+                last_post = [0.0, ""]
+
                 def progress(msg):
                     self._sync_state.update(self._parse_progress(msg))
-                    if on_status:
+                    if not on_status:
+                        return
+                    # Не заваливаем Tk сотнями перерисовок: не чаще ~3 раз
+                    # в секунду и только когда текст реально изменился.
+                    now = time.time()
+                    if msg != last_post[1] and now - last_post[0] >= 0.35:
+                        last_post[0], last_post[1] = now, msg
                         on_status(msg)
 
-                self.do_sync(force=True, progress=progress)
+                # extended=False: проход «все чемпионы роли» (сотни запросов)
+                # не запускаем на старте — иначе после долгого перерыва
+                # обновление висит десятки минут. Его можно догнать вручную:
+                # python -m draft --sync (или --force --sync).
+                self.do_sync(force=True, progress=progress, extended=False)
                 log.info("auto-sync finished")
                 summary = self.last_sync_summary or ""
                 if on_status:
@@ -732,6 +959,44 @@ class App:
                         self.config, self.cache)
                 except Exception:                   # noqa: BLE001
                     pass
+                if on_done:
+                    on_done()
+
+        t = threading.Thread(target=worker, daemon=True)
+        self._workers.append(t)
+        t.start()
+        return t
+
+    def _patch_check_if_needed(self, on_done=None) -> None:
+        """Лёгкая фоновая проверка патча (раз в PATCH_CHECK_EVERY часов).
+
+        Полный синк запускается только если патч реально сменился. Раньше
+        любая устаревшая отметка времени гнала пересчёт контрпиков при
+        каждом запуске, даже если патч тот же.
+        """
+        try:
+            last = float(self.cache.get_state("patch_checked_at") or 0)
+        except (TypeError, ValueError):
+            last = 0.0
+        if time.time() - last < PATCH_CHECK_EVERY:
+            if on_done:
+                on_done()
+            return None
+
+        def worker():
+            try:
+                self.refresh_patch(force=True)
+                if self.patch_changed():
+                    log.info("new patch in background — syncing")
+                    self.do_sync(force=True, extended=False)
+                    try:
+                        self.champs, self.pools, self.missing = \
+                            build_pools(self.config, self.cache)
+                    except Exception:                 # noqa: BLE001
+                        log.debug("rebuild pools failed", exc_info=True)
+            except Exception:                         # noqa: BLE001
+                log.exception("background patch check failed")
+            finally:
                 if on_done:
                     on_done()
 
@@ -918,6 +1183,290 @@ class App:
             draft.my_champion, draft.my_role, draft.hovered_champion,
             self.active_role(draft),
         )
+
+    def _champ_key_map(self) -> dict:
+        """norm-ключ чемпиона (англ. имя или DDragon id из URL иконки) -> cid."""
+        from . import scout as _sc
+        out: dict = {}
+        for cid, ch in (self.champs or {}).items():
+            nm = getattr(ch, "name", "")
+            if nm:
+                out[_sc.norm_champ(nm)] = int(cid)
+            ic = getattr(ch, "icon", "") or ""
+            stem = ic.rsplit("/", 1)[-1].split(".")[0] if ic else ""
+            if stem:
+                out[_sc.norm_champ(stem)] = int(cid)
+        return out
+
+    def _decorate_scout(self, res: dict, players: list,
+                        name_to_id: dict | None = None,
+                        active: str = "") -> dict:
+        """Дополняет карточки скаута cid/иконкой/англ. именем чемпиона и
+        строит схему хитбоксов врагов (модельки с зоной прицела) — её
+        оверлей показывает в игре, чтобы было видно, куда целиться Ешкой."""
+        from . import scout as _sc
+        if not isinstance(res, dict) or not res.get("ok"):
+            return res
+        kmap = self._champ_key_map()
+        if name_to_id:
+            for k, v in name_to_id.items():
+                kmap.setdefault(_sc.norm_champ(k), v)
+        for c in res.get("cards") or []:
+            ck = _sc.norm_champ(
+                c.get("champion_key") or c.get("champion") or "")
+            cid = int(c.get("cid") or kmap.get(ck) or 0)
+            ch = (self.champs or {}).get(cid) if cid else None
+            c["cid"] = cid
+            if ch is not None:
+                icon = getattr(ch, "icon", "") or ""
+                if icon:
+                    c["icon"] = icon
+                nm = getattr(ch, "name", "") or ""
+                if nm:
+                    c["champion"] = nm
+        seen: set = set()
+        chart: list[dict] = []
+        for p in players or []:
+            if p.get("team") != "enemy":
+                continue
+            raw = p.get("champion_key") or p.get("champion") or "?"
+            ck = _sc.norm_champ(raw)
+            if ck in seen:
+                continue
+            seen.add(ck)
+            cid = int(kmap.get(ck) or 0)
+            ch = (self.champs or {}).get(cid) if cid else None
+            nm = getattr(ch, "name", "") or str(p.get("champion") or "?")
+            rad = _sc.hitbox_radius(ck or nm)
+            chart.append({
+                "name": nm, "hb": _sc.hitbox_class(ck or nm),
+                "radius": rad, "cid": cid, "key": ck,
+                "note": _sc.movement_note(ck or nm),
+                "icon": getattr(ch, "icon", "") if ch else ""})
+        res["sizechart"] = chart
+        # Синергия союзников с моим чемпионом (OP.GG: винрейт вместе с Шеном) —
+        # левая колонка доски: с кем из союзников лучше взаимодействовать.
+        try:
+            self_card = None
+            if active:
+                al = str(active).lower()
+                for c in res.get("cards") or []:
+                    if str(c.get("riot_id") or "").lower() == al:
+                        self_card = c
+                        break
+            # помечаем свою карточку: портативный режим не берёт себя
+            # в «лучшую синергию» и «два лучших винрейта союзников»
+            for c in res.get("cards") or []:
+                c["is_self"] = bool(self_card is not None and c is self_card)
+            cache = getattr(self, "cache", None)
+            cfg = getattr(self, "config", None)
+            if self_card is not None and cache is not None and \
+                    self_card.get("team") == "ally" and self_card.get("cid"):
+                self_cid = int(self_card["cid"])
+                res["synergy_with"] = self_card.get("champion") or ""
+                roles = []
+                if cfg is not None:
+                    roles.append(cfg.role)
+                roles += [r for r in ("jungle", "support", "top", "mid",
+                                      "adc") if r not in roles]
+                syn: dict = {}
+                for r in roles:
+                    try:
+                        part = cache.synergies(self_cid, r) or {}
+                    except Exception:                 # noqa: BLE001
+                        part = {}
+                    for pid, d in part.items():
+                        if pid not in syn and (d or {}).get("win_rate") is not None:
+                            syn[pid] = d
+                for c in res.get("cards") or []:
+                    if c.get("team") != "ally" or c is self_card:
+                        continue
+                    pid = int(c.get("cid") or 0)
+                    d = syn.get(pid)
+                    if d and d.get("win_rate") is not None:
+                        c["synergy_wr"] = float(d["win_rate"])
+                        c["synergy_games"] = d.get("games")
+        except Exception:                             # noqa: BLE001
+            pass
+        return res
+
+    def _start_scout_poll(self, overlay) -> None:
+        """Скаут лобби в игре: Live Client Data -> профили -> панель оверлея.
+
+        Работает только когда игра реально идёт (Live Client API отвечает),
+        один запрос на состав; сеть — в фоновом воркере через кэш, Tk не
+        блокируется. Никаких запросов, меняющих клиент, здесь нет.
+        """
+        from . import scout
+
+        state = {"sig": "", "busy": False, "svc": None, "retry_at": 0.0,
+                 "bl_at": 0.0, "bl": None}
+
+        def run_probe():
+            """Всё сетевое — только здесь, в фоновом потоке.
+
+            Раньше tick() дёргал live_allgamedata() прямо в Tk-потоке каждые
+            3 секунды: если игра не запущена / порт 2999 не отвечает, локальный
+            HTTPS висел до таймаута, и окно замирало на секунду-две ровно
+            посреди перетаскивания. Теперь Tk-поток не делает сетевых
+            вызовов вообще.
+            """
+            res = None
+            try:
+                # Блэклист из клиента подтягиваем и без игры (раз в ~15 с):
+                # если игрок добавил кого-то в блок после матки, запись
+                # появится в blocklist.json автоматически, не дожидаясь
+                # следующего лобби.
+                now = time.time()
+                if now - float(state.get("bl_at") or 0.0) >= 15.0:
+                    state["bl_at"] = now
+                    if state["svc"] is None:
+                        state["svc"] = scout.ScoutService()
+                    try:
+                        added = scout.sync_from_client(
+                            state["svc"].blacklist).get("added") or []
+                        if added:
+                            log.info("blocklist: добавлено из клиента: %s",
+                                     added)
+                            if state["sig"]:
+                                state["sig"] = ""   # перерисовать скаут
+                                state["retry_at"] = 0.0
+                    except Exception:                 # noqa: BLE001
+                        log.debug("blocklist sync failed", exc_info=True)
+                data = scout.live_allgamedata()
+                if not data:
+                    state["sig"] = ""
+                    state["retry_at"] = 0.0
+                    return
+                players = scout.live_players(data)
+                if not players:
+                    return
+                active = scout.active_riot_id(data)
+                sig = active + "|" + "|".join(sorted(
+                    p.get("riot_id") or "" for p in players))
+                if sig == state["sig"]:
+                    if not state["retry_at"] or \
+                            time.time() < state["retry_at"]:
+                        return
+                    state["retry_at"] = 0.0
+                state["sig"] = sig
+                if state["svc"] is None:
+                    state["svc"] = scout.ScoutService()
+                # Каждый новый матч подтягиваем свежий блэклист из клиента
+                # (read-only GET, ошибки не страшны).
+                try:
+                    scout.sync_from_client(state["svc"].blacklist)
+                except Exception:                     # noqa: BLE001
+                    log.debug("scout blocklist sync failed", exc_info=True)
+                region = scout.region_for_active(active, self.config.accounts)
+                name_to_id = {}
+                for cid, ch in (self.champs or {}).items():
+                    nm = getattr(ch, "name", "")
+                    if nm:
+                        name_to_id[scout.norm_champ(nm)] = int(cid)
+                res = state["svc"].scout_live(players, region=region,
+                                              name_to_id=name_to_id)
+                if res and not res.get("practice"):
+                    # cid/иконки/англ. имена + схема хитбоксов врагов для Е
+                    self._decorate_scout(res, players, name_to_id,
+                                         active=active)
+                if res and res.get("practice"):
+                    state["retry_at"] = 0.0
+                    if self._alive and not getattr(overlay, "dead", False):
+                        from . import scout as _sc
+                        seen, bots, chart = set(), [], []
+                        for p in players:
+                            if not p.get("is_bot") or \
+                                    p.get("team") != "enemy":
+                                continue
+                            nm = p.get("champion") or "?"
+                            if nm in seen:
+                                continue
+                            seen.add(nm)
+                            key = p.get("champion_key") or nm
+                            hb = _sc.hitbox_class(key)
+                            rad = _sc.hitbox_radius(key)
+                            bots.append(f"{nm} [{hb} {rad:g}]")
+                            cid = name_to_id.get(_sc.norm_champ(key))
+                            ch = (self.champs or {}).get(cid) if cid else None
+                            chart.append({
+                                "name": nm, "hb": hb, "radius": rad,
+                                "cid": cid or 0,
+                                "key": _sc.norm_champ(key),
+                                "note": _sc.movement_note(key),
+                                "icon": getattr(ch, "icon", "") if ch else ""})
+                        lines = [
+                            "жёлтая зона = хитбокс на земле под ногами "
+                            "(радиус с LoL Wiki), красная точка — центр",
+                            "целься в зону под ногами, а не в голову/плащ; "
+                            "своих и союзников схема не трогает",
+                        ]
+                        if bots:
+                            lines.append("враги: " + " · ".join(bots[:10]))
+                        try:
+                            overlay.post_scout({
+                                "title": "Тренировка/боты · хитбоксы",
+                                "cards": [], "loaded": 0, "sizechart": chart,
+                                "plan": {"lines": lines}})
+                        except Exception:                 # noqa: BLE001
+                            pass
+                    return
+                # Ни один профиль не загрузился (нет сети/прокси) — повторим
+                # позже, но не чаще раза в 20 секунд.
+                if res and not res.get("loaded"):
+                    state["retry_at"] = time.time() + 20.0
+            except Exception:                         # noqa: BLE001
+                log.exception("scout worker failed")
+            finally:
+                state["busy"] = False
+            if not res or not self._alive or getattr(overlay, "dead", False):
+                return
+            try:
+                overlay.post_scout(res)
+            except Exception:                         # noqa: BLE001
+                log.exception("scout post failed")
+
+        def tick():
+            if not self._alive or getattr(overlay, "dead", False):
+                return
+            try:
+                overlay.root.after(int(scout.SCOUT_POLL_SECONDS * 1000), tick)
+            except Exception:                         # noqa: BLE001
+                return
+            if state["busy"]:
+                return
+            if state["sig"] and state["retry_at"] and \
+                    time.time() < state["retry_at"]:
+                return
+            state["busy"] = True
+            self._start_worker(run_probe)
+
+        try:
+            overlay.root.after(1500, tick)
+        except Exception:                             # noqa: BLE001
+            log.exception("scout poll start failed")
+
+    def scout_once(self) -> int:
+        """`--scout`: разовый отчёт по текущей игре в консоль."""
+        from . import scout
+
+        data = scout.live_allgamedata()
+        if not data:
+            print("Скаут: игра сейчас не идёт (Live Client API не отвечает).")
+            return 1
+        players = scout.live_players(data)
+        active = scout.active_riot_id(data)
+        region = scout.region_for_active(active, self.config.accounts)
+        name_to_id = {}
+        for cid, ch in (self.champs or {}).items():
+            nm = getattr(ch, "name", "")
+            if nm:
+                name_to_id[scout.norm_champ(nm)] = int(cid)
+        svc = scout.ScoutService()
+        res = svc.scout_live(players, region=region,
+                             name_to_id=name_to_id)
+        print(scout.report_text(res))
+        return 0 if res.get("ok") else 1
 
     def _poll_draft(self, overlay) -> None:
         """Пересчёт драфта по таймеру, запуск — из главного потока.
@@ -1212,6 +1761,14 @@ class App:
             if draft_ok:
                 refresh()
                 return
+            # Если сейчас идёт игра, не затираем игровую панель скаута
+            # статусом ожидания драфта с большой сводкой до драфта.
+            try:
+                from .lcu import client_status
+                if str(client_status().get("phase") or "") == "InProgress":
+                    return
+            except Exception:                       # noqa: BLE001
+                pass
             # Итог синка (сколько обновилось, сколько «появится позже») не
             # примешиваем — строка обязана оставаться однострочной. Он в логе,
             # а футер покажет, когда данные реально устареют.
@@ -1248,6 +1805,8 @@ class App:
         # ждать следующего нажатия хоткея нельзя.
         self._last_sig = ()
         self._poll_draft(overlay)
+        if not self.needs_setup:
+            self._start_scout_poll(overlay)
 
         self.listener = HotkeyListener(self.config.hotkey, refresh)
         self._hotkey_in_use = self.config.hotkey
@@ -1284,6 +1843,16 @@ def main(argv=None) -> int:
                     help="обновить статистику при запуске, даже если кэш свежий")
     ap.add_argument("--once", action="store_true",
                     help="разовый расчёт в консоль")
+    ap.add_argument("--scout", action="store_true",
+                    help="скан текущей игры (скаут лобби) в консоль")
+    ap.add_argument("--block", nargs="+", metavar="ID",
+                    help="добавить Riot ID (Name#TAG) в личный блэклист")
+    ap.add_argument("--unblock", nargs="+", metavar="ID",
+                    help="убрать Riot ID из личного блэклиста")
+    ap.add_argument("--blocklist", action="store_true",
+                    help="показать личный блэклист")
+    ap.add_argument("--blocklist-sync", action="store_true",
+                    help="попробовать подтянуть блэклист из клиента (LCU)")
     ap.add_argument("--config", help="путь к config.json")
     ap.add_argument("--db", help="путь к sqlite-базе")
     args = ap.parse_args(argv)
@@ -1309,6 +1878,34 @@ def main(argv=None) -> int:
         notify(f"Не удалось запустить:\n{e}", error=True)
         return 1
 
+    if args.block or args.unblock or args.blocklist or args.blocklist_sync:
+        from . import scout
+
+        bl = scout.Blacklist()
+        if args.block:
+            for rid in args.block:
+                got = bl.add(rid)
+                print(f"В блэклист: {got}" if got
+                      else f"Не понял Riot ID: {rid} (нужно Name#TAG)")
+        if args.unblock:
+            for rid in args.unblock:
+                print(f"Убран: {rid}" if bl.remove(rid)
+                      else f"Не было в списке: {rid}")
+        if args.blocklist_sync:
+            res = scout.sync_from_client(bl)
+            if res.get("ok"):
+                print(f"Клиент отдал {len(res.get('ids') or [])} ID "
+                      f"({res.get('path')}); добавлено: "
+                      f"{len(res.get('added') or [])}")
+            else:
+                print("Не вышло: " + str(res.get("error") or "нет данных"))
+        if args.blocklist:
+            print(f"Блэклист (метка «{bl.label}»), {len(bl.ids())} шт.:")
+            for rid in bl.ids():
+                print("  " + rid)
+        return 0
+    if args.scout:
+        return app.scout_once()
     if args.sync:
         app.do_sync(force=True)
         notify("Синхронизация завершена:\n" + app.last_sync_summary)

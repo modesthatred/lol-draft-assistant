@@ -367,6 +367,10 @@ def top_off_pool(pool: list, draft, champs: dict, cache, config,
     оценка в 50% это отсутствие данных, а не реальный винрейт.
     """
     role = role or getattr(draft, "my_role", "") or config.role
+    # Живой драфт иногда присылает my_role не строкой (None/список): в SQL
+    # такой параметр роняет весь refresh. Нормализуем до строки/None.
+    if role is not None and not isinstance(role, str):
+        role = None
     pool_ids = {m.cid for m in pool}
     blocked = draft.banned_ids()
     taken = set(draft.allies) | set(draft.enemies)

@@ -244,30 +244,72 @@ def aggregate_losses(rows: list) -> dict:
 
 
 def personal_items(rows: list) -> dict:
-    """Что игрок реально собирает: {champ_id: {"role": [(item, count)]}}.
+    """Что игрок реально собирает: {champ_id: {"role", "items", "games", "wins"}}.
 
-    Считаем только победные сборки — в проигранном мог собрать что угодно
-    от безысходности. role = число u.gg, приводится вызывающим кодом.
+    Для каждого предмета считаем, в скольких матчах он был в финальной
+    сборке и сколько из них выиграно (винрейт предмета). Берём все матчи, а
+    не только победные: иначе винрейт всегда был бы 100%. Роль — та, где у
+    игрока больше матчей на этом чемпионе. items = [(item_id, games, wins)].
     """
-    agg: dict[int, dict[int, dict[int, int]]] = {}
+    agg: dict[int, dict[int, dict]] = {}
     for m in rows:
-        if not m.get("win"):
-            continue
         champ = m.get("championId")
         role = m.get("role")
         if not champ:
             continue
-        by_role = agg.setdefault(champ, {})
-        counts = by_role.setdefault(role, {})
-        for item in m.get("items") or []:
-            if item:
-                counts[item] = counts.get(item, 0) + 1
+        won = bool(m.get("win"))
+        slot = agg.setdefault(champ, {}).setdefault(
+            role, {"items": {}, "games": 0, "wins": 0})
+        slot["games"] += 1
+        if won:
+            slot["wins"] += 1
+        for item in {i for i in (m.get("items") or []) if i}:
+            it = slot["items"].setdefault(item, [0, 0])
+            it[0] += 1
+            if won:
+                it[1] += 1
     out = {}
     for champ, by_role in agg.items():
-        best_role = max(by_role.items(), key=lambda kv: sum(kv[1].values()))
-        total = sum(best_role[1].values()) or 1
-        out[champ] = {"role": best_role[0],
-                      "items": sorted(best_role[1].items(),
-                                      key=lambda kv: -kv[1])[:6],
-                      "games": total}
+        role, pack = max(by_role.items(),
+                         key=lambda kv: (kv[1]["games"], kv[1]["wins"]))
+        items = sorted(pack["items"].items(),
+                       key=lambda kv: (-kv[1][0], -kv[1][1], kv[0]))
+        out[champ] = {"role": role,
+                      "items": [(iid, g, w) for iid, (g, w) in items[:12]],
+                      "games": pack["games"], "wins": pack["wins"]}
+    return out
+
+
+def personal_runes(rows: list) -> dict[tuple[int, int], list[dict]]:
+    """Какие главные руны (keystone) я беру на чемпионе и ролью.
+
+    Возвращает {(champ_id, ugg_role): [{rune_id, name, games, wins}, ...]},
+    отсортировано по числу игр. Роль храним отдельно (2 = лес и 1 = топ у
+    одного Шена — разные наборы рун), чтобы сводка до драфта показывала руну
+    именно моей роли. Строки без руны (старый кэш/фолбэк без перков)
+    пропускаются.
+    """
+    agg: dict[tuple[int, int], dict[int, dict]] = {}
+    for m in rows:
+        champ = m.get("championId")
+        rid = m.get("rune_id")
+        if not champ or not rid:
+            continue
+        role = int(m.get("role") or 7)
+        by_rune = agg.setdefault((int(champ), role), {})
+        slot = by_rune.setdefault(int(rid), {
+            "name": str(m.get("rune_name") or ""), "games": 0, "wins": 0})
+        slot["games"] += 1
+        if m.get("win"):
+            slot["wins"] += 1
+        if not slot["name"] and m.get("rune_name"):
+            slot["name"] = str(m.get("rune_name"))
+    out: dict[tuple[int, int], list[dict]] = {}
+    for key, by_rune in agg.items():
+        ordered = sorted(by_rune.items(),
+                         key=lambda kv: (-kv[1]["games"], -kv[1]["wins"],
+                                         kv[0]))
+        out[key] = [{"rune_id": rid, "name": v["name"],
+                     "games": v["games"], "wins": v["wins"]}
+                    for rid, v in ordered]
     return out

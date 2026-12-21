@@ -98,7 +98,16 @@ class SettingsWindow:
         self.top.resizable(True, True)
         self.top.geometry("820x720")
         self.top.minsize(560, 420)
+        # Настройки поверх игры и оверлея, иначе окно теряется под клиентом.
+        try:
+            self.top.attributes("-topmost", True)
+        except Exception:                   # noqa: BLE001
+            pass
         self.top.grab_set()
+        try:
+            self.top.lift()
+        except Exception:                   # noqa: BLE001
+            pass
 
         self._build_shell()
         self._build()
