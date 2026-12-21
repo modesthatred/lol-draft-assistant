@@ -2145,8 +2145,9 @@ class DraftOverlay:
         аккаунтов, N — мои игры на этом чемпионе) и «мета». Под каждой
         иконкой — только винрейт в процентах (цвет по винрейту), без
         названий. Ряд рун: в профиле — до 4 больших рун, которыми я играл
-        чаще всего, с моим винрейтом; в мете — одна рекомендуемая большая
-        руна и малые руны страницы в два ряда.
+        чаще всего, с моим винрейтом и числом моих игр этой руной под ним
+        («52%» / «434и»; ряд рун поэтому выше — RUNE_H=58); в мете — одна
+        рекомендуемая большая руна и малые руны страницы в два ряда.
         """
         pre = extra.get("pre")
         mains = (pre or {}).get("mains") or []
@@ -2168,6 +2169,10 @@ class DraftOverlay:
         # колонка «мета» стояла на одной вертикали во всех рядах.
         ICON = 32
         CELL_W, CELL_H = 34, 46
+        # Ряд рун выше остальных: у рун профиля под процентом винрейта
+        # мелко показано число моих игр этой руной («52%» / «434и»), иначе
+        # 8 игр с 88% выглядели бы убедительнее 434 игр с 52%.
+        RUNE_H = 58
         UNITS = 4
         GROUP_W = CELL_W * UNITS
         # Колонка чемпиона — шириной с иконку (+поля): длинное имя режется
@@ -2185,8 +2190,8 @@ class DraftOverlay:
             f.pack_propagate(False)
             return f
 
-        def empty_cell(parent, dash=True):
-            c = tk.Frame(parent, bg=BG, width=CELL_W, height=CELL_H)
+        def empty_cell(parent, dash=True, height=CELL_H):
+            c = tk.Frame(parent, bg=BG, width=CELL_W, height=height)
             c.pack(side="left")
             c.pack_propagate(False)
             if dash:
@@ -2196,9 +2201,13 @@ class DraftOverlay:
                 tk.Label(c, text="—", bg=BG, fg=MUTED, pady=0,
                          font=("Segoe UI", 8, "bold")).pack()
 
-        def cell(parent, kind, e):
-            """Одна ячейка: иконка 32 px + процент под ней (или «—»)."""
-            c = tk.Frame(parent, bg=BG, width=CELL_W, height=CELL_H)
+        def cell(parent, kind, e, height=CELL_H, show_games=False):
+            """Одна ячейка: иконка 32 px + процент под ней (или «—»).
+
+            show_games=True (руны профиля): под процентом мелкой строкой
+            число моих игр этой руной — «434и».
+            """
+            c = tk.Frame(parent, bg=BG, width=CELL_W, height=height)
             c.pack(side="left")
             c.pack_propagate(False)
             url = e.get("url") or e.get("icon") or ""
@@ -2224,20 +2233,29 @@ class DraftOverlay:
                 txt, fg = "—", MUTED
             tk.Label(c, text=txt, bg=BG, fg=fg, pady=0,
                      font=("Segoe UI", 8, "bold")).pack()
+            if show_games:
+                # мои игры этой руной — мелко под процентом (как «61и» в билде)
+                try:
+                    g = int(e.get("games") or 0)
+                except (TypeError, ValueError):
+                    g = 0
+                if g > 0:
+                    tk.Label(c, text=f"{g}и", bg=BG, fg=MUTED, pady=0,
+                             font=("Segoe UI", 7)).pack()
             # предметы (мои и мета): наведение = имя, клик = копия в магазин
             if kind in ("pi", "ri") and (e.get("item_id") or e.get("copy")):
                 self._attach_item_tip(c, e)
 
-        def group(parent, kind, entries):
-            g = tk.Frame(parent, bg=BG, width=GROUP_W, height=CELL_H)
+        def group(parent, kind, entries, height=CELL_H, show_games=False):
+            g = tk.Frame(parent, bg=BG, width=GROUP_W, height=height)
             g.pack(side="left")
             g.pack_propagate(False)
             items = list(entries or [])[:UNITS]
             if not items:
-                empty_cell(g)
+                empty_cell(g, height=height)
                 return
             for e in items:
-                cell(g, kind, e)
+                cell(g, kind, e, height=height, show_games=show_games)
 
         def with_boots(items, boots):
             out = list(items or [])[:3]
@@ -2245,18 +2263,18 @@ class DraftOverlay:
                 out.append(boots)
             return out
 
-        def rune_group(parent, kind, entry):
+        def rune_group(parent, kind, entry, height=CELL_H):
             """Руна: большая иконка (keystone) с процентом + малые руны
             страницы в два ряда справа (3 руны основной ветки; иконка
             второй ветки + 2 её руны). У личной руны малых нет — только
             keystone."""
-            g = tk.Frame(parent, bg=BG, width=GROUP_W, height=CELL_H)
+            g = tk.Frame(parent, bg=BG, width=GROUP_W, height=height)
             g.pack(side="left")
             g.pack_propagate(False)
             if not entry:
-                empty_cell(g)
+                empty_cell(g, height=height)
                 return
-            cell(g, kind, entry)
+            cell(g, kind, entry, height=height)
             ex = entry.get("extra") or {}
             prim = [r for r in (ex.get("primary_minor") or [])
                     if isinstance(r, dict) and (r.get("id") or r.get("url"))]
@@ -2268,7 +2286,7 @@ class DraftOverlay:
                 return
             SM = 20
             area = tk.Frame(g, bg=BG, width=GROUP_W - CELL_W,
-                            height=CELL_H)
+                            height=height)
             area.pack(side="left", anchor="n")
             area.pack_propagate(False)
 
@@ -2363,9 +2381,10 @@ class DraftOverlay:
                  [m["rune"]] if m.get("rune") else []),
             )
             for tag, pkind, mkind, mine, meta in rows:
+                row_h = RUNE_H if tag == "руны" else CELL_H
                 row = tk.Frame(right, bg=BG)
                 row.pack(fill="x", pady=(1, 0))
-                lf = tk.Frame(row, bg=BG, width=LABEL_W, height=CELL_H)
+                lf = tk.Frame(row, bg=BG, width=LABEL_W, height=row_h)
                 lf.pack(side="left")
                 lf.pack_propagate(False)
                 if tag == "баны":
@@ -2396,11 +2415,13 @@ class DraftOverlay:
                                  x=0, rely=0.5, anchor="w")
                 if tag == "руны":
                     # Профиль — до 4 больших рун, которыми я играл чаще всего
-                    # (с моим винрейтом под каждой);
+                    # (с моим винрейтом и числом моих игр этой руной под ним);
                     # мета — одна рекомендуемая большая + малые в два ряда.
-                    group(row, pkind, list(mine or [])[:4])
-                    spacer(row, GROUP_GAP, CELL_H)
-                    rune_group(row, mkind, meta[0] if meta else None)
+                    group(row, pkind, list(mine or [])[:4], height=RUNE_H,
+                          show_games=True)
+                    spacer(row, GROUP_GAP, RUNE_H)
+                    rune_group(row, mkind, meta[0] if meta else None,
+                               height=RUNE_H)
                 else:
                     group(row, pkind, mine)
                     spacer(row, GROUP_GAP, CELL_H)

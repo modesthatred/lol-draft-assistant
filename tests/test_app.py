@@ -3336,15 +3336,15 @@ def test_overlay_renders_pre_draft_grid() -> None:
             "rival_boots": None,
             "my_runes": [
                 {"rune_id": 8465, "name": "Guardian", "win_rate": 51.6,
-                 "url": ""},
+                 "games": 434, "url": ""},
                 {"rune_id": 8437, "name": "Grasp of the Undying",
-                 "win_rate": 52.3, "url": ""},
+                 "win_rate": 52.3, "games": 88, "url": ""},
                 {"rune_id": 9923, "name": "Hail of Blades",
-                 "win_rate": 46.3, "url": ""},
+                 "win_rate": 46.3, "games": 80, "url": ""},
                 {"rune_id": 8439, "name": "Aftershock", "win_rate": 87.5,
-                 "url": ""}],
+                 "games": 8, "url": ""}],
             "rune": {"rune_id": 8465, "name": "Guardian",
-                     "win_rate": 48.9, "url": "",
+                     "win_rate": 48.9, "games": 1169, "url": "",
                      "extra": {
                          "primary_minor": [
                              {"id": 8446, "name": "Demolish", "url": ""},
@@ -3363,7 +3363,7 @@ def test_overlay_renders_pre_draft_grid() -> None:
             ov.root.update()
             ov._pump()
         ov.root.update_idletasks()
-        texts, cells, minis, labels_info = [], [], [], []
+        texts, cells, rune_cells, minis, labels_info = [], [], [], [], []
 
         def walk(w):
             for ch in w.winfo_children():
@@ -3378,6 +3378,8 @@ def test_overlay_renders_pre_draft_grid() -> None:
                         cw = chh = 0
                     if cw == 34 and chh == 46:
                         cells.append(ch)
+                    if cw == 34 and chh == 58:
+                        rune_cells.append(ch)
                     if cw == 20 and chh == 20:
                         minis.append(ch)
                 walk(ch)
@@ -3405,10 +3407,20 @@ def test_overlay_renders_pre_draft_grid() -> None:
                   "Heartsteel", "Grasp of the Undying", "Xin Zhao",
                   "Kha'Zix", "Guardian", "Mercury's Treads")),
               str(texts))
+        check("сводка-сетка: у рун профиля под процентом число моих игр "
+              "(434и, 88и, 80и, 8и, 7 pt), у мета-руны — нет",
+              all(t in texts for t in ("434и", "88и", "80и", "8и"))
+              and "1169и" not in texts
+              and all(any(t == g and "bold" not in f and "7" in f
+                          for t, f in labels_info)
+                      for g in ("434и", "88и", "80и", "8и")),
+              str([(t, f) for t, f in labels_info if t.endswith("и")]))
         # ячейки 34x46: 1 мой бан + 1 мета-бан + 2 моих предмета (предмет +
-        # ботинки) + 1 мета-предмет + 4 моих руны + 1 мета-руна = 10
-        check("сводка-сетка: 10 ячеек 34×46 (4 больших руны профиля + мета)",
-              len(cells) == 10, f"cells={len(cells)} texts={texts}")
+        # ботинки) + 1 мета-предмет = 5; ячейки ряда рун 34x58: 4 больших
+        # руны профиля (с числом игр под процентом) + 1 мета-руна = 5
+        check("сводка-сетка: 5 ячеек 34×46 (баны и предметы) + 5 ячеек 34×58 (руны)",
+              len(cells) == 5 and len(rune_cells) == 5,
+              f"cells={len(cells)} rune_cells={len(rune_cells)} texts={texts}")
         # малые руны мета-страницы: 3 основной ветки + (ветка второй + 2 руны)
         check("сводка-сетка: 6 малых рун (20×20) в два ряда у мета-руны",
               len(minis) == 6, f"minis={len(minis)}")
