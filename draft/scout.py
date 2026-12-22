@@ -81,6 +81,12 @@ LIVE_ROLE_RU = {
     "BOTTOM": "бот", "BOT": "бот", "ADC": "бот", "SUPPORT": "сап",
     "UTILITY": "сап",
 }
+# Позиция из Live Client API / драфта -> наша роль (для блока предметов).
+LIVE_ROLE_KEY = {
+    "TOP": "top", "JUNGLE": "jungle", "MIDDLE": "mid", "MID": "mid",
+    "BOTTOM": "adc", "BOT": "adc", "ADC": "adc", "SUPPORT": "support",
+    "UTILITY": "support",
+}
 
 
 class ScoutError(RuntimeError):
@@ -212,8 +218,195 @@ def live_players(data: dict | None = None) -> list[dict]:
             "champion": str(p.get("championName") or ""),
             "champion_key": key,
             "summoner": str(p.get("summonerName") or ""),
+            "position": str(p.get("position") or ""),
             "is_bot": bool(p.get("isBot")),
         })
+    return out
+
+
+def role_from_position(position) -> str:
+    """'JUNGLE' / 'UTILITY' -> 'jungle' / 'support' ('' если неизвестно)."""
+    return LIVE_ROLE_KEY.get(str(position or "").strip().upper(), "")
+
+
+def _gameflow_name(obj) -> tuple[str, str]:
+    """(gameName, tagLine) из ответа LCU (current-summoner / summoners)."""
+    if not isinstance(obj, dict):
+        return "", ""
+    nm = str(obj.get("gameName") or obj.get("game_name") or "").strip()
+    tg = str(obj.get("tagLine") or obj.get("tag_line") or "").strip().lstrip("#")
+    if not nm:
+        disp = str(obj.get("displayName") or obj.get("name") or "").strip()
+        if "#" in disp:
+            nm, tg = parse_riot_id(disp)
+        elif disp:
+            nm = disp
+    return nm, tg
+
+
+def players_from_gameflow(flow: dict, me: dict | None,
+                          champs_by_id: dict | None = None,
+                          resolve_summoner=None,
+                          ally_cids=None, enemy_cids=None) -> list[dict]:
+    """Игроки из /lol-gameflow/v1/session, пока Live Client API молчит.
+
+    Во время загрузки (GameStart) Live Client Data API ещё не отвечает, зато
+    LCU уже знает всех 10 чемпионов и puuid игроков: gameData.
+    playerChampionSelections + teamOne/teamTwo. Возвращает список в том же
+    формате, что live_players(): team, riot_id, name, tag, champion,
+    champion_key, summoner, position, is_bot. Имена остальных игроков
+    добываются через resolve_summoner(puuid) (по одному GET на игрока);
+    если имя не досталось — карточка всё равно будет с чемпионом.
+    ally_cids/enemy_cids (чемпионы последнего драфта) — запасной способ
+    понять, где чья команда, если свой puuid получить не удалось.
+    """
+    if not isinstance(flow, dict):
+        return []
+    gd = flow.get("gameData")
+    if not isinstance(gd, dict):
+        return []
+    sels = [s for s in (gd.get("playerChampionSelections") or [])
+            if isinstance(s, dict)]
+    if not sels:
+        return []
+    me = me if isinstance(me, dict) else {}
+    champs_by_id = champs_by_id or {}
+    my_puuid = str(me.get("puuid") or "").strip()
+
+    def _puuids(seq) -> set:
+        out = set()
+        for x in seq or []:
+            if isinstance(x, str) and x.strip():
+                out.add(x.strip())
+            elif isinstance(x, dict):
+                p = x.get("puuid") or x.get("summonerPuuid") or ""
+                if isinstance(p, str) and p.strip():
+                    out.add(p.strip())
+        return out
+
+    team_one = _puuids(gd.get("teamOne"))
+    team_two = _puuids(gd.get("teamTwo"))
+
+    def _side(value) -> str:
+        try:
+            n = int(value)
+        except (TypeError, ValueError):
+            return ""
+        if n in (1, 100):
+            return "one"
+        if n in (2, 200):
+            return "two"
+        return ""
+
+    # Моя сторона: по teamOne/teamTwo, иначе по полю team у моей выборки.
+    my_side = ""
+    if my_puuid:
+        if my_puuid in team_one and my_puuid not in team_two:
+            my_side = "one"
+        elif my_puuid in team_two and my_puuid not in team_one:
+            my_side = "two"
+    if not my_side and my_puuid:
+        for s in sels:
+            if str(s.get("puuid") or s.get("summonerPuuid") or "") == my_puuid:
+                my_side = _side(s.get("team"))
+                if my_side:
+                    break
+    if not my_side:
+        my_side = "two" if (team_two and not team_one) else "one"
+
+    out: list[dict] = []
+    seen: set = set()
+    for idx, s in enumerate(sels):
+        try:
+            cid = int(s.get("championId") or 0)
+        except (TypeError, ValueError):
+            cid = 0
+        if cid <= 0:
+            continue
+        puuid = str(s.get("puuid") or s.get("summonerPuuid") or "").strip()
+        key_id = puuid or f"idx{idx}"
+        if key_id in seen:
+            continue
+        seen.add(key_id)
+        sel_side = _side(s.get("team"))
+        if puuid and puuid in team_one:
+            side = "one"
+        elif puuid and puuid in team_two:
+            side = "two"
+        elif sel_side:
+            side = sel_side
+        elif not (team_one or team_two):
+            # teamOne/teamTwo пусты — делим выборку пополам: первая половина
+            # наша сторона (на случай смены схемы LCU).
+            side = my_side if idx < 5 else ("two" if my_side == "one" else "one")
+        else:
+            side = "one" if my_side == "two" else "two"
+        team = "ally" if side == my_side else "enemy"
+        if not my_puuid and (ally_cids or enemy_cids):
+            if cid in (ally_cids or ()):
+                team = "ally"
+            elif cid in (enemy_cids or ()):
+                team = "enemy"
+        nm, tg = "", ""
+        if puuid and puuid == my_puuid:
+            nm, tg = _gameflow_name(me)
+        elif resolve_summoner is not None and puuid:
+            try:
+                nm, tg = _gameflow_name(resolve_summoner(puuid))
+            except Exception:                          # noqa: BLE001
+                nm, tg = "", ""
+        ch = champs_by_id.get(cid)
+        if isinstance(ch, (tuple, list)) and len(ch) >= 2:
+            champ, ckey = str(ch[0] or ""), str(ch[1] or "")
+        elif ch:
+            champ, ckey = str(ch), norm_champ(str(ch))
+        else:
+            champ, ckey = f"#{cid}", ""
+        pos = str(s.get("assignedPosition") or s.get("position") or "")
+        out.append({
+            "team": team,
+            "riot_id": f"{nm}#{tg}" if (nm and tg) else nm,
+            "name": nm,
+            "tag": tg,
+            "champion": champ or f"#{cid}",
+            "champion_key": ckey or norm_champ(champ),
+            "summoner": nm,
+            "position": pos,
+            "is_bot": False,
+        })
+    return out
+
+
+def players_from_draft(draft, champs=None) -> list[dict]:
+    """Запасной состав для экрана загрузки: 10 чемпионов последнего драфта.
+
+    Нужен, если LCU ещё не отдал gameData загрузки: лучше показать доску с
+    чемпионами без профилей, чем оставить на экране старую информацию драфта.
+    """
+    out: list[dict] = []
+    champs = champs or {}
+    for slots, team in ((getattr(draft, "ally_slots", None) or [], "ally"),
+                        (getattr(draft, "enemy_slots", None) or [], "enemy")):
+        for s in slots:
+            try:
+                cid = int(getattr(s, "cid", 0) or 0)
+            except (TypeError, ValueError):
+                cid = 0
+            if not cid:
+                continue
+            ch = champs.get(cid) if isinstance(champs, dict) else None
+            nm = getattr(ch, "name", "") or f"#{cid}"
+            out.append({
+                "team": team,
+                "riot_id": "",
+                "name": "",
+                "tag": "",
+                "champion": nm,
+                "champion_key": norm_champ(nm),
+                "summoner": "",
+                "position": str(getattr(s, "role", "") or ""),
+                "is_bot": False,
+            })
     return out
 
 

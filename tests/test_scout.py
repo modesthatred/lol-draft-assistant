@@ -116,7 +116,7 @@ class LiveTests(unittest.TestCase):
         "activePlayer": {"riotId": "Me#RU1", "summonerName": "Me"},
         "allPlayers": [
             {"riotId": "Me#RU1", "summonerName": "Me", "championName": "Shen",
-             "team": "CHAOS", "isBot": False},
+             "team": "CHAOS", "isBot": False, "position": "JUNGLE"},
             {"riotId": "Ally#RU1", "summonerName": "Ally",
              "championName": "Vi", "team": "CHAOS", "isBot": False},
             {"riotId": "Enemy#RU1", "summonerName": "Enemy",
@@ -135,6 +135,9 @@ class LiveTests(unittest.TestCase):
         self.assertTrue(bot["is_bot"])
         self.assertEqual(bot["name"], "Bot")
         self.assertEqual(players[0]["tag"], "RU1")
+        # 1.3.8: позиция из Live Client API доходит до карточки (роль для
+        # блока предметов в игре)
+        self.assertEqual(players[0]["position"], "JUNGLE")
 
     def test_region_for_active(self):
         accounts = [{"region": "euw1", "name": "Modesthate", "tag": "EUW"},
@@ -144,6 +147,105 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(scout.region_for_active("Modesthate#EUW",
                                                  accounts), "EUW")
         self.assertEqual(scout.region_for_active("Unknown#X", accounts), "RU")
+
+
+class GameflowTests(unittest.TestCase):
+    """Экран загрузки: состав из /lol-gameflow/v1/session (фаза GameStart)."""
+
+    @staticmethod
+    def _flow(one=(), two=(), sels=(), phase="GameStart"):
+        return {
+            "phase": phase,
+            "gameData": {
+                "gameId": 777,
+                "teamOne": list(one),
+                "teamTwo": list(two),
+                "playerChampionSelections": list(sels),
+            },
+        }
+
+    def test_role_from_position(self):
+        self.assertEqual(scout.role_from_position("JUNGLE"), "jungle")
+        self.assertEqual(scout.role_from_position("utility"), "support")
+        self.assertEqual(scout.role_from_position("BOTTOM"), "adc")
+        self.assertEqual(scout.role_from_position(""), "")
+        self.assertEqual(scout.role_from_position("DUEL"), "")
+
+    def test_players_from_gameflow(self):
+        sels = [
+            {"championId": 98, "puuid": "p-me", "team": 1},
+            {"championId": 254, "puuid": "p-ally", "team": 1},
+            {"championId": 103, "puuid": "p-enemy", "team": 2},
+            {"championId": 0, "puuid": "p-empty"},
+        ]
+        flow = self._flow(["p-me", "p-ally"], ["p-enemy"], sels)
+        me = {"puuid": "p-me", "gameName": "Me", "tagLine": "RU1"}
+        names = {"p-ally": {"gameName": "Ally", "tagLine": "777"},
+                 "p-enemy": {"displayName": "Enemy#EUW"}}
+        champs = {98: ("Shen", "shen"), 254: ("Vi", "vi"),
+                  103: ("Ahri", "ahri")}
+        players = scout.players_from_gameflow(
+            flow, me, champs, resolve_summoner=lambda p: names.get(p))
+        self.assertEqual(len(players), 3)
+        by_name = {p["name"]: p for p in players}
+        self.assertEqual(by_name["Me"]["team"], "ally")
+        self.assertEqual(by_name["Me"]["riot_id"], "Me#RU1")
+        self.assertEqual(by_name["Ally"]["team"], "ally")
+        self.assertEqual(by_name["Ally"]["tag"], "777")
+        self.assertEqual(by_name["Ally"]["champion"], "Vi")
+        self.assertEqual(by_name["Ally"]["champion_key"], "vi")
+        self.assertEqual(by_name["Enemy"]["team"], "enemy")
+        self.assertEqual(by_name["Enemy"]["riot_id"], "Enemy#EUW")
+        self.assertEqual(by_name["Enemy"]["champion"], "Ahri")
+
+    def test_players_from_gameflow_without_teams_and_names(self):
+        # teamOne/teamTwo пусты — стороны берём из поля team; имени нет —
+        # карточка всё равно остаётся с чемпионом.
+        sels = [{"championId": 98, "puuid": "p1", "team": 100},
+                {"championId": 103, "puuid": "p2", "team": 200}]
+        flow = self._flow([], [], sels)
+        me = {"puuid": "p1", "gameName": "Me", "tagLine": "RU1"}
+        players = scout.players_from_gameflow(
+            flow, me, {98: ("Shen", "shen"), 103: ("Ahri", "ahri")},
+            resolve_summoner=lambda p: None)
+        self.assertEqual([p["team"] for p in players], ["ally", "enemy"])
+        self.assertEqual(players[0]["name"], "Me")
+        self.assertEqual(players[1]["name"], "")
+        self.assertEqual(players[1]["champion"], "Ahri")
+        # без gameData или без выборки — пусто
+        self.assertEqual(
+            scout.players_from_gameflow({"phase": "Lobby"}, me, {}), [])
+        self.assertEqual(scout.players_from_gameflow(self._flow(), me, {}), [])
+
+    def test_players_from_gameflow_side_by_last_draft(self):
+        # свой puuid не получили — сторону берём по чемпионам последнего драфта
+        sels = [{"championId": 98, "puuid": "p1"},
+                {"championId": 103, "puuid": "p2"}]
+        flow = self._flow([], [], sels)
+        players = scout.players_from_gameflow(
+            flow, {}, {98: ("Shen", "shen"), 103: ("Ahri", "ahri")},
+            resolve_summoner=lambda p: None,
+            ally_cids={98}, enemy_cids={103})
+        self.assertEqual([p["team"] for p in players], ["ally", "enemy"])
+
+    def test_players_from_draft_fallback(self):
+        class S:
+            def __init__(self, cid, role=""):
+                self.cid = cid
+                self.role = role
+
+        class D:
+            ally_slots = [S(98, "jungle"), S(0)]
+            enemy_slots = [S(103)]
+
+        players = scout.players_from_draft(
+            D(), {98: type("C", (), {"name": "Shen"})(),
+                  103: type("C", (), {"name": "Ahri"})()})
+        self.assertEqual([p["team"] for p in players], ["ally", "enemy"])
+        self.assertEqual(players[0]["champion"], "Shen")
+        self.assertEqual(players[0]["champion_key"], "shen")
+        self.assertEqual(players[0]["position"], "jungle")
+        self.assertEqual(players[1]["champion"], "Ahri")
 
 
 class AnalyzeTests(unittest.TestCase):

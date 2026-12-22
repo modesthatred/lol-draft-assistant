@@ -196,24 +196,70 @@ def shop_copy_text(name: str, all_names) -> str:
     return parts[0] if same <= 1 else n
 
 
-def build_for_pick(draft, cache, config, champs) -> dict | None:
-    """Билд для пика, который уйдёт в игру.
+def runes_for_champion(cache, cid: int, role: str):
+    """Руны чемпиона на роли: (мета-руна OP.GG, [мои частые руны]).
 
-    Берём сначала закреплённый пик, иначе того, кого навели прямо сейчас:
-    и то и другое отвечает на вопрос «что мне собирать».
+    Мета: рекомендуемая главная руна с винрейтом/пикрейтом/играми и малыми
+    рунами страницы (`extra`). Мои: до 4 главных рун, которыми я реально
+    играл чаще всего (сортировка по числу игр из `cache.player_runes`), у
+    каждой — мой винрейт и число моих игр этой руной. Один и тот же набор
+    идёт и в сводку до драфта, и в билд пика (чтобы после пика было видно,
+    какие руны ставить).
     """
-    if draft is None:
-        return None
-    if not config.items.get("enabled", True):
-        return None
-    cid = getattr(draft, "my_champion", 0) or getattr(draft, "hovered_champion", 0)
-    if not cid:
+    rune_raw = cache.rune(cid, role)
+    rune = None
+    if rune_raw:
+        rwr = rune_raw.get("win_rate")
+        try:
+            rwr = (float(rwr) if rwr is not None and float(rwr) > 0
+                   else None)
+        except (TypeError, ValueError):
+            rwr = None
+        rune = {
+            "rune_id": rune_raw.get("rune_id"),
+            "name": rune_raw.get("name") or "",
+            "url": _rune_icon_url(cache, rune_raw.get("rune_id"),
+                                  rune_raw),
+            "win_rate": rwr,
+            "pick_rate": rune_raw.get("pick_rate"),
+            "games": int(rune_raw.get("games") or 0),
+            "source": rune_raw.get("source") or "",
+            "extra": rune_raw.get("extra") or {},
+        }
+    my_runes: list[dict] = []
+    try:
+        prunes = cache.player_runes(cid, role) or []
+    except Exception:                              # noqa: BLE001
+        prunes = []
+    for r in prunes[:4]:
+        g = int(r.get("games") or 0)
+        w = int(r.get("wins") or 0)
+        my_runes.append({
+            "rune_id": r["rune_id"],
+            "name": r.get("name") or "",
+            "url": _rune_icon_url(cache, r["rune_id"], rune),
+            "win_rate": _wr_pct(w, g),
+            "games": g,
+            "wins": w,
+        })
+    return rune, my_runes
+
+
+def items_block(cache, config, champs, cid: int, role: str = "") -> dict | None:
+    """Предметы чемпиона на роли: «мета» (OP.GG) + «мои» + «линия» (lolalytics).
+
+    Один и тот же блок идёт в драфт (`build_for_pick`) и в игровую панель
+    под хитбоксами, чтобы предметы можно было скопировать в магазин уже
+    после входа в игру. Возвращает None, если включённый блок пуст (нет
+    данных OP.GG).
+    """
+    if not cid or not config.items.get("enabled", True):
         return None
     # Роль, на которой я сейчас играю, — она и определяет билд. Жалоба была
     # ровно об этом: «на Шене в лесу предметы как для топа». counter_role —
     # всего лишь роль, для которой у чемпиона нашлись контрпики, и брать по
     # ней предметы нельзя: чемпион из пула top, а сел в лес — билд другой.
-    role = config.active_role(getattr(draft, "my_role", "") or "")
+    role = config.active_role(role or "")
     if role not in (cache.counter_role(cid), config.role) and \
             not cache.has_items(cid, role):
         role = cache.counter_role(cid) or config.role
@@ -248,23 +294,15 @@ def build_for_pick(draft, cache, config, champs) -> dict | None:
                 "url": DD_ITEM.format(v=patch, i=iid) if iid else ""}
 
     champ = champs.get(cid) if isinstance(champs, dict) else None
-    build = {
+    block = {
         "cid": cid,
         "name": getattr(champ, "name", "") or f"чемпион #{cid}",
-        "locked": bool(getattr(draft, "my_champion_locked", False)),
         "role": role,
         "patch": patch,
         "items": [entry(r) for r in items],
         "boots": entry(boots) if boots else None,
     }
-    # Ситуативные предметы под видимых врагов: оп.гг-порядок не трогаем, но
-    # подсказка «антихил/щиты/МР/армор» должна быть привязана к драфту, а не
-    # висеть статильно при каждом пике.
-    enemies = getattr(draft, "enemies", None)
-    if enemies and isinstance(champs, dict):
-        from .situational import situational
-        build["situational"] = situational(enemies, champs)
-    # Вторая линия предметов — моя собственная история (u.gg): чем я реально
+    # Вторая линия предметов — моя собственная история: чем я реально
     # забираю игру на этом чемпионе/роли. Считается из матчей игрока, поэтому
     # пустая, пока аккаунты не заданы (см. настройки).
     # Только завершённые предметы (без тринкетов/зелий/вардов) — иначе в
@@ -279,10 +317,10 @@ def build_for_pick(draft, cache, config, champs) -> dict | None:
                 return f"{round(100 * w / g)}% · {n}и"
             return f"{n}и"
 
-        build["personal"] = []
+        block["personal"] = []
         for p in personal:
             nm = names.get(p["item_id"], "") or str(p.get("name") or "")
-            build["personal"].append({
+            block["personal"].append({
                 "item_id": p["item_id"], "name": nm,
                 "copy": shop_copy_text(nm, all_names),
                 "games": p["cnt"],
@@ -292,19 +330,59 @@ def build_for_pick(draft, cache, config, champs) -> dict | None:
                 "url": DD_ITEM.format(v=patch, i=p["item_id"])
                        if p["item_id"] else ""})
         # сколько моих игр на этом чемпионе/роли посчитано в «моих»
-        build["personal_games"] = cache.player_champ_games(cid, role)
+        block["personal_games"] = cache.player_champ_games(cid, role)
         # мета-билд lolalytics по линии — «второе мнение» рядом с линией op.gg
         meta = cache.meta_items(cid, role, limit=config.items_count)
         if meta:
-            build["meta"] = []
+            block["meta"] = []
             for m in meta:
                 nm = m.get("name") or names.get(m["item_id"], "")
-                build["meta"].append({
+                block["meta"].append({
                     "item_id": m["item_id"], "name": nm,
                     "copy": shop_copy_text(nm, all_names),
                     "patch": m.get("patch", ""),
                     "url": DD_ITEM.format(v=patch, i=m["item_id"])
                            if m["item_id"] else ""})
+    return block
+
+
+def build_for_pick(draft, cache, config, champs) -> dict | None:
+    """Билд для пика, который уйдёт в игру.
+
+    Берём сначала закреплённый пик, иначе того, кого навели прямо сейчас:
+    и то и другое отвечает на вопрос «что мне собирать». Кроме предметов
+    кладём руны (профиль + мета), чтобы после пика было видно, что ставить.
+    """
+    if draft is None:
+        return None
+    cid = getattr(draft, "my_champion", 0) or getattr(draft, "hovered_champion", 0)
+    if not cid:
+        return None
+    role_hint = getattr(draft, "my_role", "") or ""
+    build = items_block(cache, config, champs, cid, role_hint)
+    if not build:
+        return None
+    build["locked"] = bool(getattr(draft, "my_champion_locked", False))
+    role = build.get("role") or config.active_role(role_hint)
+    # Ситуативные предметы под видимых врагов: оп.гг-порядок не трогаем, но
+    # подсказка «антихил/щиты/МР/армор» должна быть привязана к драфту, а не
+    # висеть статильно при каждом пике.
+    enemies = getattr(draft, "enemies", None)
+    if enemies and isinstance(champs, dict):
+        from .situational import situational
+        build["situational"] = situational(enemies, champs)
+    # Руны: мета (OP.GG) + мои частые руны (профиль) для этого чемпиона/роли.
+    try:
+        rune, my_runes = runes_for_champion(cache, cid, role)
+    except Exception:                              # noqa: BLE001
+        rune, my_runes = None, []
+    build["rune"] = rune
+    build["my_runes"] = my_runes
+    try:
+        champ_games = int(cache.player_champ_games(cid, role))
+    except Exception:                              # noqa: BLE001
+        champ_games = 0
+    build["champ_games"] = champ_games
     return build
 
 
@@ -452,48 +530,12 @@ def pre_draft_summary(cache, config, role: str, champs) -> dict:
                     "stats": stat,
                     "url": item_url(i["item_id"])}
 
-        # --- руны: рекомендуемая мета (OP.GG) + моя лучшая по винрейту ---
-        rune_raw = cache.rune(cid, role)
-        rune = None
-        if rune_raw:
-            rwr = rune_raw.get("win_rate")
-            try:
-                rwr = (float(rwr) if rwr is not None and float(rwr) > 0
-                       else None)
-            except (TypeError, ValueError):
-                rwr = None
-            rune = {
-                "rune_id": rune_raw.get("rune_id"),
-                "name": rune_raw.get("name") or "",
-                "url": _rune_icon_url(cache, rune_raw.get("rune_id"),
-                                      rune_raw),
-                "win_rate": rwr,
-                "pick_rate": rune_raw.get("pick_rate"),
-                "games": int(rune_raw.get("games") or 0),
-                "source": rune_raw.get("source") or "",
-                "extra": rune_raw.get("extra") or {},
-            }
-        # Личные руны: до 4 главных рун, которыми я реально играл чаще всего
-        # (сортировка по числу игр из cache.player_runes), у каждой — мой
-        # винрейт этой руной. Раньше показывалась одна «лучшая по винрейту»
-        # (у Шена это оказался Grasp с 88 играми против 434 у Guardian) —
-        # пользователь справедливо ждал все частые руны.
-        my_runes: list[dict] = []
+        # --- руны: рекомендуемая мета (OP.GG) + мои частые руны ---
+        # (тот же набор, что уходит в билд пика — см. runes_for_champion)
         try:
-            prunes = cache.player_runes(cid, role) or []
+            rune, my_runes = runes_for_champion(cache, cid, role)
         except Exception:                              # noqa: BLE001
-            prunes = []
-        for r in prunes[:4]:
-            g = int(r.get("games") or 0)
-            w = int(r.get("wins") or 0)
-            my_runes.append({
-                "rune_id": r["rune_id"],
-                "name": r.get("name") or "",
-                "url": _rune_icon_url(cache, r["rune_id"], rune),
-                "win_rate": _wr_pct(w, g),
-                "games": g,
-                "wins": w,
-            })
+            rune, my_runes = None, []
 
         try:
             champ_games = int(cache.player_champ_games(cid, role))
@@ -614,9 +656,12 @@ def render_extra(draft, champs, config, role: str, status: dict | None,
         "ally": [name(c) for c in dict.fromkeys(draft.ally_bans)],
         "enemy": [name(c) for c in dict.fromkeys(draft.enemy_bans)],
     }
-    # Совет по бану считаем только когда бан действительно наш ход: в фазах
-    # пика это лишние пересчёты и шум в интерфейсе.
-    if draft.is_ban_phase and pool:
+    # Совет по бану нужен, только пока у меня ещё есть бан: в фазе пика
+    # блока банов нет вовсе, а после своего бана («я уже забанил») совет
+    # теряет смысл, даже если другие игроки ещё продолжают банить.
+    bans_active = bool(draft.is_ban_phase
+                       and not getattr(draft, "my_ban_done", False))
+    if bans_active and pool:
         from .scoring import ban_advice
 
         extra["ban_advice"] = [
@@ -631,8 +676,9 @@ def render_extra(draft, champs, config, role: str, status: dict | None,
         ]
     # Вторая колонка банов — «с кем я сам проигрываю»: личная статистика
     # из аккаунтов игрока. Общий совет сверху отвечает «кого надо
-    # банить по мете», этот — «кто лично ломает мне драфт».
-    personal_bans = cache.player_losses(role)
+    # банить по мете», этот — «кто лично ломает мне драфт». Показывается
+    # только вместе с советом (фаза бана и мой бан ещё не сделан).
+    personal_bans = cache.player_losses(role) if bans_active else []
     if personal_bans:
         p_rows = [row for row in personal_bans
                   if row["losses"] >= 1 and row["games"] >= 2][:3]
@@ -695,6 +741,8 @@ class App:
         # подпись последнего показанного драфта: перерисовываем, только когда
         # состав или фаза действительно изменились
         self._last_sig: tuple = ()
+        # последний снимок драфта — запасной состав для экрана загрузки
+        self._last_draft = None
         self.tray = None
         log.info("config=%s db=%s", args.config or "по умолчанию",
                  self.cache.path)
@@ -1138,6 +1186,9 @@ class App:
         pool = self.pool_for(role)
         picks = evaluate(pool, draft, self.champs, self.cache, self.config,
                          role=role)
+        # Последний увиденный драфт: по нему экран загрузки (GameStart)
+        # может показать запасную доску, если LCU ещё не отдал gameData.
+        self._last_draft = draft
         return (picks, draft), None
 
     def once(self) -> int:
@@ -1174,7 +1225,7 @@ class App:
         # и без него билд зависал на первом наведённом чемпе до конца драфта.
         return (
             draft.phase, draft.action_type, draft.is_my_turn,
-            draft.is_ban_phase,
+            draft.is_ban_phase, getattr(draft, "my_ban_done", False),
             tuple(draft.ally_bans), tuple(draft.enemy_bans),
             tuple(draft.ally_picks), tuple(draft.ally_prepicks),
             tuple(draft.enemies), draft.enemy_hovered,
@@ -1290,6 +1341,147 @@ class App:
             pass
         return res
 
+    def _name_to_id_map(self) -> dict:
+        """norm-имя чемпиона -> championId для скаута."""
+        from . import scout as _sc
+        out: dict = {}
+        for cid, ch in (self.champs or {}).items():
+            nm = getattr(ch, "name", "")
+            if nm:
+                out[_sc.norm_champ(nm)] = int(cid)
+        return out
+
+    def _attach_scout_items(self, res: dict, players: list[dict],
+                            active: str = "") -> None:
+        """Предметы моего чемпиона для игровой панели (под хитбоксами).
+
+        После драфта блок предметов пропадает, а скопировать название в
+        магазин по-прежнему нужно — поэтому в скаут кладём тот же
+        items_block, что и в пике (мета / мои / линия, с подсказкой и
+        копированием по клику).
+        """
+        try:
+            from . import scout as _sc
+            cache, cfg = getattr(self, "cache", None), getattr(self, "config", None)
+            if not isinstance(res, dict) or not res.get("ok"):
+                return
+            if cache is None or cfg is None:
+                return
+            last = getattr(self, "_last_draft", None)
+            card = None
+            for c in res.get("cards") or []:
+                if c.get("is_self"):
+                    card = c
+                    break
+            if card is None and last is not None:
+                my_cid = int(getattr(last, "my_champion", 0) or 0)
+                if my_cid:
+                    for c in res.get("cards") or []:
+                        if c.get("team") == "ally" and \
+                                int(c.get("cid") or 0) == my_cid:
+                            card = c
+                            break
+            if card is None:
+                return
+            cid = int(card.get("cid") or 0)
+            if not cid:
+                return
+            role = ""
+            try:
+                al = str(active or card.get("riot_id") or "").strip().lower()
+                for p in players or []:
+                    if al and str(p.get("riot_id") or "").strip().lower() == al:
+                        role = _sc.role_from_position(p.get("position"))
+                        break
+                if not role:
+                    role = _sc.role_from_position(card.get("position"))
+            except Exception:                         # noqa: BLE001
+                role = ""
+            if not role and last is not None and \
+                    int(getattr(last, "my_champion", 0) or 0) == cid:
+                role = str(getattr(last, "my_role", "") or "")
+            block = items_block(cache, cfg, self.champs, cid, role)
+            if block:
+                res["items_block"] = block
+        except Exception:                             # noqa: BLE001
+            log.debug("scout items attach failed", exc_info=True)
+
+    def _loading_roster(self, state: dict):
+        """Состав игры из LCU, пока Live Client API ещё не отвечает (загрузка).
+
+        Возвращает (players, me, phase). В фазе GameStart (экран загрузки)
+        клиент уже знает всех 10 чемпионов и puuid игроков
+        (`/lol-gameflow/v1/session` → gameData), а Live Client API на порту
+        2999 поднимается только в самой игре. Имена остальных игроков берём
+        у LCU по puuid (по одному GET, кэшируем в state["names"]). Если
+        gameData ещё пуст — запасной состав из последнего драфта (чемпионы
+        без имён), чтобы оверлей уже переключился на игровую панель.
+        """
+        from . import lcu, scout
+        try:
+            flow = lcu.gameflow_session(timeout=1.2)
+        except Exception:                             # noqa: BLE001
+            flow = None
+        if not flow:
+            return [], None, ""
+        phase = str(flow.get("phase") or "")
+        if phase not in lcu.GAME_PHASES:
+            return [], None, phase
+        try:
+            me = lcu.current_summoner(timeout=1.2)
+        except Exception:                             # noqa: BLE001
+            me = None
+        me = me if isinstance(me, dict) else {}
+        names_cache = state.setdefault("names", {})
+        # новый матч (другой состав) — сбрасываем кэш имён по puuid
+        try:
+            gd = flow.get("gameData") or {}
+            sig_flow = str(gd.get("gameId") or "") + "|" + "|".join(
+                sorted(str(s.get("puuid") or "")
+                       for s in (gd.get("playerChampionSelections") or [])
+                       if isinstance(s, dict)))
+            if sig_flow != state.get("flow_sig"):
+                state["flow_sig"] = sig_flow
+                names_cache.clear()
+        except Exception:                             # noqa: BLE001
+            pass
+
+        def resolve(puuid):
+            key = str(puuid or "")
+            if not key:
+                return None
+            if key in names_cache:
+                return names_cache[key]
+            try:
+                got = lcu.summoner_by_puuid(key, timeout=1.2)
+            except Exception:                         # noqa: BLE001
+                got = None
+            if isinstance(got, dict) and (
+                    got.get("gameName") or got.get("displayName")
+                    or got.get("name")):
+                names_cache[key] = got
+            return got
+
+        id_to_champ: dict = {}
+        for cid, ch in (self.champs or {}).items():
+            nm = getattr(ch, "name", "") or ""
+            if nm:
+                id_to_champ[int(cid)] = (nm, scout.norm_champ(nm))
+        last = getattr(self, "_last_draft", None)
+        ally_cids = set()
+        enemy_cids = set()
+        if last is not None:
+            ally_cids = {int(s.cid) for s in (getattr(last, "ally_slots", None)
+                                              or []) if getattr(s, "cid", 0)}
+            enemy_cids = {int(s.cid) for s in (getattr(last, "enemy_slots", None)
+                                               or []) if getattr(s, "cid", 0)}
+        players = scout.players_from_gameflow(
+            flow, me, id_to_champ, resolve_summoner=resolve,
+            ally_cids=ally_cids, enemy_cids=enemy_cids)
+        if not players and last is not None:
+            players = scout.players_from_draft(last, self.champs)
+        return players, me, phase
+
     def _start_scout_poll(self, overlay) -> None:
         """Скаут лобби в игре: Live Client Data -> профили -> панель оверлея.
 
@@ -1333,17 +1525,35 @@ class App:
                                 state["retry_at"] = 0.0
                     except Exception:                 # noqa: BLE001
                         log.debug("blocklist sync failed", exc_info=True)
+                name_to_id = self._name_to_id_map()
                 data = scout.live_allgamedata()
+                loading = False
                 if not data:
-                    state["sig"] = ""
-                    state["retry_at"] = 0.0
-                    return
-                players = scout.live_players(data)
-                if not players:
-                    return
-                active = scout.active_riot_id(data)
-                sig = active + "|" + "|".join(sorted(
-                    p.get("riot_id") or "" for p in players))
+                    # Экран загрузки (GameStart): Live Client API на порту
+                    # 2999 ещё не поднялся, но состав уже есть у LCU
+                    # (gameData). Пока грузится матч, показываем игровую
+                    # панель, а не оставшуюся с драфта информацию.
+                    players, me, _phase = self._loading_roster(state)
+                    if not players:
+                        state["sig"] = ""
+                        state["retry_at"] = 0.0
+                        return
+                    loading = True
+                    active = ""
+                    if isinstance(me, dict) and me.get("gameName"):
+                        nm_me = str(me.get("gameName") or "").strip()
+                        tg_me = str(me.get("tagLine") or "").strip().lstrip("#")
+                        active = f"{nm_me}#{tg_me}" if tg_me else nm_me
+                    sig = "load|" + active + "|" + "|".join(sorted(
+                        (p.get("riot_id") or p.get("champion_key") or "")
+                        for p in players))
+                else:
+                    players = scout.live_players(data)
+                    if not players:
+                        return
+                    active = scout.active_riot_id(data)
+                    sig = active + "|" + "|".join(sorted(
+                        p.get("riot_id") or "" for p in players))
                 if sig == state["sig"]:
                     if not state["retry_at"] or \
                             time.time() < state["retry_at"]:
@@ -1352,24 +1562,29 @@ class App:
                 state["sig"] = sig
                 if state["svc"] is None:
                     state["svc"] = scout.ScoutService()
-                # Каждый новый матч подтягиваем свежий блэклист из клиента
-                # (read-only GET, ошибки не страшны).
-                try:
-                    scout.sync_from_client(state["svc"].blacklist)
-                except Exception:                     # noqa: BLE001
-                    log.debug("scout blocklist sync failed", exc_info=True)
+                if not loading:
+                    # Каждый новый матч подтягиваем свежий блэклист из клиента
+                    # (read-only GET, ошибки не страшны).
+                    try:
+                        scout.sync_from_client(state["svc"].blacklist)
+                    except Exception:                 # noqa: BLE001
+                        log.debug("scout blocklist sync failed", exc_info=True)
                 region = scout.region_for_active(active, self.config.accounts)
-                name_to_id = {}
-                for cid, ch in (self.champs or {}).items():
-                    nm = getattr(ch, "name", "")
-                    if nm:
-                        name_to_id[scout.norm_champ(nm)] = int(cid)
                 res = state["svc"].scout_live(players, region=region,
                                               name_to_id=name_to_id)
                 if res and not res.get("practice"):
                     # cid/иконки/англ. имена + схема хитбоксов врагов для Е
                     self._decorate_scout(res, players, name_to_id,
                                          active=active)
+                    # предметы моего чемпиона под хитбоксами (для копирования
+                    # в магазин уже после входа в игру)
+                    self._attach_scout_items(res, players, active=active)
+                    if loading:
+                        res["loading"] = True
+                        res["title"] = ("Скаут"
+                                        + (f" · {res.get('region')}"
+                                           if res.get("region") else "")
+                                        + " · загрузка…")
                 if res and res.get("practice"):
                     state["retry_at"] = 0.0
                     if self._alive and not getattr(overlay, "dead", False):
@@ -1412,9 +1627,9 @@ class App:
                             pass
                     return
                 # Ни один профиль не загрузился (нет сети/прокси) — повторим
-                # позже, но не чаще раза в 20 секунд.
+                # позже, но не чаще раза в 20 секунд (на экране загрузки — 6 с).
                 if res and not res.get("loaded"):
-                    state["retry_at"] = time.time() + 20.0
+                    state["retry_at"] = time.time() + (6.0 if loading else 20.0)
             except Exception:                         # noqa: BLE001
                 log.exception("scout worker failed")
             finally:
@@ -1589,6 +1804,17 @@ class App:
                 if any(t in s for t in transient):
                     overlay.show()
                     return
+                # Идёт загрузка или игра: драфта уже нет, но перекрывать
+                # игровую панель скаута статусом «жду драфт» с пре-драфт
+                # сводкой нельзя — просто показываем окно как есть.
+                try:
+                    from . import lcu as _lcu
+                    if str(self.current_status().get("phase") or "") in \
+                            _lcu.GAME_PHASES:
+                        overlay.show()
+                        return
+                except Exception:                     # noqa: BLE001
+                    pass
                 # «нет драфта» и «клиент не запущен» — не поломка, а ожидание:
                 # прятать окно нельзя (жмыханье F8 выглядит мёртвым), а рисовать
                 # это красной ошибкой — внушать, что приложение сломалось.
@@ -1761,11 +1987,11 @@ class App:
             if draft_ok:
                 refresh()
                 return
-            # Если сейчас идёт игра, не затираем игровую панель скаута
-            # статусом ожидания драфта с большой сводкой до драфта.
+            # Если сейчас идёт загрузка или игра, не затираем игровую панель
+            # скаута статусом ожидания драфта с большой сводкой до драфта.
             try:
-                from .lcu import client_status
-                if str(client_status().get("phase") or "") == "InProgress":
+                from .lcu import client_status, GAME_PHASES
+                if str(client_status().get("phase") or "") in GAME_PHASES:
                     return
             except Exception:                       # noqa: BLE001
                 pass

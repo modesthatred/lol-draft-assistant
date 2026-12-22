@@ -20,6 +20,7 @@ import json
 import ssl
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,6 +38,15 @@ REL_GAME_DIRS = (
 SESSION_PATH = "/lol-champ-select/v1/session"
 ICON_INDEX_PATH = "/lol-game-data/assets/v1/champion-icons.json"
 GAMEFLOW_PATH = "/lol-gameflow/v1/gameflow-phase"
+# Загрузка/игра: в gameData лежит состав (playerChampionSelections + teamOne/
+# teamTwo), пока Live Client API ещё не поднялся (экран загрузки).
+GAMEFLOW_SESSION_PATH = "/lol-gameflow/v1/session"
+CURRENT_SUMMONER_PATH = "/lol-summoner/v1/current-summoner"
+SUMMONER_PUUID_PATH = "/lol-summoner/v2/summoners/puuid/{puuid}"
+
+# Фазы, когда драфта уже нет, а игра идёт (или грузится): в них оверлей
+# показывает игровую панель скаута, а не остатки драфта.
+GAME_PHASES = ("GameStart", "InProgress", "Reconnect")
 
 # Как часто разрешено перебирать диски, если клиент не найден. Без этого
 # каждый F8 при выключенном клиенте жил бы полсекунды на stat() по дискам.
@@ -120,6 +130,9 @@ class DraftState:
     phase: str = ""
     is_my_turn: bool = False
     action_type: str = ""                 # "pick" | "ban" | ""
+    # Мой бан уже завершён: совет «кого банить» после этого не нужен,
+    # даже если другие игроки ещё банят (фаза всё ещё банная).
+    my_ban_done: bool = False
     timer_seconds: float = 0.0
     # Чемпион, который уже закреплён за тобой — его игра начнётся с этим
     # пиком, поэтому именно ему показываем билд из предметов.
@@ -666,6 +679,9 @@ def parse_session(session: dict) -> DraftState:
 
         if kind == "ban" and cid and complete:
             (st.ally_bans if ally_action else st.enemy_bans).append(cid)
+            if ally_action and (
+                    _raw_int(a.get("actorCellId")) == cell_raw or is_mine):
+                st.my_ban_done = True
             continue
         if kind != "pick" or not cid:
             continue
@@ -727,6 +743,46 @@ def gameflow_phase(port: str, token: str, timeout: float = 2.0) -> str:
         return str(call(GAMEFLOW_PATH, port, token, timeout=timeout))
     except Exception:                           # noqa: BLE001
         return ""
+
+
+def lcu_get(path: str, timeout: float = 2.0):
+    """GET к локальному LCU (только чтение). Бросает LcuUnavailable."""
+    lf = find_lockfile()
+    if not lf:
+        raise LcuUnavailable("Lockfile не найден — клиент League не запущен")
+    port, token = _credentials(lf)
+    return call(path, port, token, timeout=timeout)
+
+
+def gameflow_session(timeout: float = 2.0) -> dict | None:
+    """Сырой /lol-gameflow/v1/session: фаза + gameData загрузки/игры."""
+    try:
+        raw = lcu_get(GAMEFLOW_SESSION_PATH, timeout=timeout)
+    except Exception:                              # noqa: BLE001
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def current_summoner(timeout: float = 2.0) -> dict | None:
+    """Свой аккаунт из LCU (puuid, gameName, tagLine)."""
+    try:
+        raw = lcu_get(CURRENT_SUMMONER_PATH, timeout=timeout)
+    except Exception:                              # noqa: BLE001
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def summoner_by_puuid(puuid: str, timeout: float = 1.5) -> dict | None:
+    """Имя и тег игрока по puuid (нужно на экране загрузки)."""
+    puuid = str(puuid or "").strip()
+    if not puuid:
+        return None
+    try:
+        raw = lcu_get(SUMMONER_PUUID_PATH.format(
+            puuid=urllib.parse.quote(puuid, safe="")), timeout=timeout)
+    except Exception:                              # noqa: BLE001
+        return None
+    return raw if isinstance(raw, dict) else None
 
 
 GAMEFLOW_RU = {

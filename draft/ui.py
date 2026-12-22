@@ -1046,26 +1046,31 @@ class DraftOverlay:
                              justify="left", wraplength=wrap).pack(fill="x")
         self._fit_width()
 
-    def _rank_crest(self, tier):
-        """PhotoImage официального мини-герба ранга (data/ranks/<tier>.png)."""
+    def _rank_crest(self, tier, size: int = 20):
+        """PhotoImage официального мини-герба ранга (data/ranks/<tier>.png).
+
+        size — желаемая сторона в px: 20 на доске скаута, 26 в портативной
+        колонке (герб 80×80 ужимается целым subsample).
+        """
         if not hasattr(self, "_rank_crests"):
             self._rank_crests = {}
         t = str(tier or "").strip().lower()
         if not t:
             return None
-        if t not in self._rank_crests:
+        key = (t, int(size))
+        if key not in self._rank_crests:
             try:
                 from .settings import APP_DIR
                 p = APP_DIR / "ranks" / f"{t}.png"
                 if not p.is_file():
-                    self._rank_crests[t] = None
+                    self._rank_crests[key] = None
                 else:
                     ph = tk.PhotoImage(file=str(p))
-                    f = max(1, round(ph.width() / 20))
-                    self._rank_crests[t] = ph.subsample(f, f) if f > 1 else ph
+                    f = max(1, round(ph.width() / max(1, int(size))))
+                    self._rank_crests[key] = ph.subsample(f, f) if f > 1 else ph
             except Exception:                      # noqa: BLE001
-                self._rank_crests[t] = None
-        return self._rank_crests[t]
+                self._rank_crests[key] = None
+        return self._rank_crests[key]
 
     def _fit_text(self, text, max_w, sizes=(9, 8), weight="normal"):
         """Подбирает (текст, размер, ширина), чтобы влез в max_w пикселей."""
@@ -1084,9 +1089,14 @@ class DraftOverlay:
             s = s[:-1]
         return s + "…", sz, f.measure(s + "…")
 
-    def _portable_choice(self, cards) -> dict:
-        """Кого показать в портативной колонке: 1 лучший по синергии
-        (synergy_wr) и 2 лучших по винрейту L20 среди союзников (без себя)."""
+    def _portable_choice(self, cards, duo_pairs=None) -> dict:
+        """Кого показать в портативной колонке: до 3 союзников (без себя).
+
+        1) лучший по синергии с моим чемпионом (synergy_wr);
+        2) напарники по пати (дуо) — если есть и ещё не выбраны;
+        3) лучшие по винрейту L20 среди оставшихся союзников (добираем до 3).
+        Возвращает {"synergy", "winrate", "duo", "entries": [(карточка, kind)]}.
+        """
         allies = [c for c in (cards or []) if c.get("team") == "ally"][:5]
         rest = [c for c in allies if not c.get("is_self")]
 
@@ -1102,28 +1112,75 @@ class DraftOverlay:
                 v *= 100.0
             return v
 
-        syn_cands = [c for c in rest if syn_val(c) is not None]
-        syn_best = max(syn_cands, key=syn_val) if syn_cands else None
-        used = {id(syn_best)} if syn_best is not None else set()
-
         def wr_key(c):
             rg = int(c.get("recent_games") or 0)
             rw = int(c.get("recent_wins") or 0)
             return ((rw / rg) if rg > 0 else -1.0, rw, rg)
 
+        syn_cands = [c for c in rest if syn_val(c) is not None]
+        syn_best = max(syn_cands, key=syn_val) if syn_cands else None
+        chosen: list = []
+        used: set = set()
+        if syn_best is not None:
+            chosen.append((syn_best, "synergy"))
+            used.add(id(syn_best))
+
+        # напарники по пати (дуо) — в приоритете перед «просто высоким WR»
+        self_card = next((c for c in allies if c.get("is_self")), None)
+        self_key = str((self_card or {}).get("riot_id") or "").strip().lower()
+        duo_cards: list = []
+        if duo_pairs and self_key:
+            by_rid = {str(c.get("riot_id") or "").strip().lower(): c
+                      for c in rest}
+            for pair in duo_pairs or []:
+                a = str(pair.get("a") or "").strip().lower()
+                b = str(pair.get("b") or "").strip().lower()
+                if a == self_key and b in by_rid:
+                    partner = by_rid[b]
+                elif b == self_key and a in by_rid:
+                    partner = by_rid[a]
+                else:
+                    continue
+                if id(partner) not in used and partner not in duo_cards:
+                    duo_cards.append(partner)
+        for c in duo_cards:
+            if len(chosen) >= 3:
+                break
+            chosen.append((c, "duo"))
+            used.add(id(c))
+
         wr_cands = [c for c in rest
                     if id(c) not in used and wr_key(c)[0] > 0]
         wr_cands.sort(key=wr_key, reverse=True)
-        return {"synergy": syn_best, "winrate": wr_cands[:2]}
+        wr_chosen: list = []
+        for c in wr_cands:
+            if len(chosen) >= 3:
+                break
+            chosen.append((c, "winrate"))
+            used.add(id(c))
+            wr_chosen.append(c)
+        return {
+            "synergy": syn_best,
+            "winrate": wr_chosen,
+            "duo": [c for c, k in chosen if k == "duo"],
+            "entries": chosen,
+        }
 
     def _render_portable_scout(self, extra) -> None:
-        """Портативный режим в игре: узкая вертикальная колонка (~64 px).
+        """Портативный режим в игре: вертикальная колонка (~110 px).
 
-        Сверху 3 иконки союзников: лучшая синергия с моим чемпионом (слева
-        фиолетовая полоска) и два лучших винрейта L20 (полоска по цвету WR).
-        Ниже — иконки врагов с зоной хитбокса (aim-кадры, «куда попадать»).
-        Заголовок пуст, кнопки настроек и +/− скрыты (остаются ◱ и ×);
-        окно тянется за верхний левый угол (шапку).
+        Сверху — до 3 союзников: лучший по синергии с моим чемпионом
+        (фиолетовая полоска + фиолетовый % синергии), напарники по пати
+        (цветной кружок дуо, как на большой доске) и лучшие по винрейту L20.
+        У каждого: иконка 40 px, герб ранга 26 px с цифрой дивизиона справа
+        от иконки, а ПОД иконкой — винрейт L20 и счёт побед–поражений.
+
+        Ниже — до 5 моделей врагов с зоной хитбокса (aim-кадры, «куда
+        попадать»): крупные (≈100 px, масштаб 2/3) на всю ширину колонки,
+        с подписью «Имя · Small/Medium/Big». Предметов здесь нет — они
+        только в полном режиме (под хитбоксами). Заголовок пуст, кнопки
+        настроек и +/− скрыты (остаются ◱ и ×); окно тянется за верхний
+        левый угол (шапку).
         """
         from .settings import APP_DIR
         from .scout import norm_champ
@@ -1131,20 +1188,39 @@ class DraftOverlay:
         self._apply_portable_chrome(True)
         self.header.configure(text="", fg=MUTED)
         cards = extra.get("cards") or []
-        choice = self._portable_choice(cards)
-        ICON, COL_W = 40, 64
-        entries = []
-        if choice.get("synergy") is not None:
-            entries.append((choice["synergy"], "#b48cff"))
-        for c in choice.get("winrate") or []:
-            rg = int(c.get("recent_games") or 0)
-            rw = int(c.get("recent_wins") or 0)
-            wr = (rw / rg) if rg > 0 else 0.0
-            bar = (TONE_HIGH if wr >= 0.6 else
-                   (TONE_MID if wr >= 0.45 else TONE_LOW))
-            entries.append((c, bar))
-        # Модели врагов с зоной хитбокса (aim/*.png)
+        plan = extra.get("plan") or {}
+        duo_pairs = plan.get("duo_pairs") or []
+        choice = self._portable_choice(cards, duo_pairs)
+        entries = choice.get("entries") or []
+        COL_W, ICON, ALLY_ROW = 110, 40, 58
+        # цвета дуо-пар союзников — как на большой доске
+        ALLY_COLORS = ("#ffb347", "#ff5fa2", "#7be06f")
+        ally_keys = {str(c.get("riot_id") or "").lower()
+                     for c in cards if c.get("team") == "ally"}
+        ally_pairs = []
+        seen_pairs: set = set()
+        for pair in duo_pairs:
+            ka = str(pair.get("a") or "").lower()
+            kb = str(pair.get("b") or "").lower()
+            if not ka or not kb or ka == kb:
+                continue
+            key = tuple(sorted((ka, kb)))
+            if key in seen_pairs:
+                continue
+            if ka in ally_keys and kb in ally_keys:
+                ally_pairs.append((ka, kb))
+                seen_pairs.add(key)
+        duo_colors: dict = {}
+        for idx, (ka, kb) in enumerate(ally_pairs[:3]):
+            col = ALLY_COLORS[idx]
+            duo_colors.setdefault(ka, []).append(col)
+            duo_colors.setdefault(kb, []).append(col)
+
+        # Модели врагов с зоной хитбокса (aim/*.png): масштаб 2/3 (≈100 px
+        # из 150) — миниатюра занимает почти всю ширину колонки; более
+        # широкие кадры ужимаются до 1/2 или 1/3, чтобы влезть.
         mdir = APP_DIR / "models" / "ingame"
+        max_img_w = COL_W - 8
         models = []
         for e in list(extra.get("sizechart") or [])[:5]:
             key = norm_champ(e.get("key") or "")
@@ -1160,51 +1236,148 @@ class DraftOverlay:
                     path = cand
                     break
             ph = self._model_orig(path) if path else None
+            nm = str(e.get("name") or "?")
+            hb = str(e.get("hb") or "M")
+            if hb == "S":
+                cls_word, cls_col = "Small", "#f0603a"
+            elif hb == "L":
+                cls_word, cls_col = "Big", "#3ddc84"
+            else:
+                cls_word, cls_col = "Medium", "#f0c040"
             if ph is not None:
-                max_w = COL_W - 8
-                k = max(3, (int(ph.width()) + max_w - 1) // max_w)
-                img = self._model_sub(path, k)
+                w0 = int(ph.width())
+                if w0 * 2 <= max_img_w * 3:
+                    img = self._model_scale(path, 2, 3)     # ≈100 px
+                elif w0 <= max_img_w * 2:
+                    img = self._model_scale(path, 1, 2)     # 72–102 px
+                else:
+                    img = self._model_scale(path, 1, 3)     # самые широкие
                 if img is not None:
-                    models.append(("img", img, int(img.width()),
-                                   int(img.height()), cid))
+                    models.append({"kind": "img", "img": img,
+                                   "w": int(img.width()),
+                                   "h": int(img.height()), "cid": cid,
+                                   "name": nm, "cls": cls_word,
+                                   "cls_col": cls_col})
                     continue
-            models.append(("icon", e.get("icon") or "", 28, 34, cid))
-        ally_h = len(entries) * (ICON + 4)
-        sep_h = 8 if (entries and models) else 0
-        enemy_h = sum(int(m[3]) + 2 for m in models)
-        height = 2 + ally_h + sep_h + enemy_h + 2
+            models.append({"kind": "icon", "icon": e.get("icon") or "",
+                           "w": 28, "h": 34, "cid": cid, "name": nm,
+                           "cls": cls_word, "cls_col": cls_col})
+
+        ally_h = len(entries) * ALLY_ROW
+        sep_h = 10 if (entries and models) else 0
+        ENEMY_LABEL_H = 16
+        enemy_h = sum(int(m["h"]) + ENEMY_LABEL_H + 3 for m in models)
+        height = 2 + ally_h + sep_h + enemy_h + 4
         cv = tk.Canvas(self.body, bg=BG, width=COL_W, height=height,
                        highlightthickness=0)
         cv.pack(anchor="w")
+        f_wr = tkfont.Font(root=self.root, family="Segoe UI", size=9,
+                           weight="bold")
+        f_rec = tkfont.Font(root=self.root, family="Segoe UI", size=7)
+        f_syn = tkfont.Font(root=self.root, family="Segoe UI", size=7,
+                            weight="bold")
+        f_cls = tkfont.Font(root=self.root, family="Segoe UI", size=8,
+                            weight="bold")
         y = 2
-        for c, bar in entries:
-            cv.create_rectangle(2, y, 4, y + ICON - 2, fill=bar, outline="")
+        for c, kind in entries:
+            cy = y + ICON // 2 + 2
+            if kind == "synergy":
+                bar = "#b48cff"
+            else:
+                rg0 = int(c.get("recent_games") or 0)
+                rw0 = int(c.get("recent_wins") or 0)
+                wr0 = (rw0 / rg0) if rg0 > 0 else 0.0
+                bar = (TONE_HIGH if wr0 >= 0.6 else
+                       (TONE_MID if wr0 >= 0.45 else TONE_LOW))
+            cv.create_rectangle(2, y + 2, 5, y + ALLY_ROW - 3, fill=bar,
+                                outline="")
             url = c.get("icon") or ""
             cid = c.get("cid") or 0
             key = f"sp{cid or norm_champ(c.get('champion') or '?')}_{ICON}"
             ph = (self.icons.photo(key, url, size=ICON)
                   if url else None)
             if ph is not None:
-                cv.create_image(COL_W // 2, y + (ICON - 2) // 2, image=ph)
+                cv.create_image(8, y + 2, image=ph, anchor="nw")
             else:
-                cv.create_rectangle(10, y, 10 + ICON - 2, y + ICON - 2,
+                cv.create_rectangle(8, y + 2, 8 + ICON, y + 2 + ICON,
                                     fill="#0d1017", outline="#2a3446")
-                cv.create_text(COL_W // 2, y + (ICON - 2) // 2, text="?",
+                cv.create_text(8 + ICON // 2, y + 2 + ICON // 2, text="?",
                                fill=MUTED, font=("Segoe UI", 8))
-            y += ICON + 4
+            # цветные кружки дуо (как на большой доске) — у угла иконки
+            rid_key = str(c.get("riot_id") or "").lower()
+            for di, dcol in enumerate(duo_colors.get(rid_key, [])[:2]):
+                dx, dy = 8 + ICON - 2, y + 7 + di * 10
+                cv.create_oval(dx - 5, dy - 5, dx + 5, dy + 5,
+                               fill="#0b0d12", outline="")
+                cv.create_oval(dx - 4, dy - 4, dx + 4, dy + 4,
+                               fill=dcol, outline="")
+            # герб ранга (26 px, чуть крупнее доски) с цифрой дивизиона —
+            # справа от иконки, там же, где был 20-пиксельный
+            cxc, cyc = 65, y + 23
+            crest = self._rank_crest(c.get("tier"), size=26)
+            if crest is not None:
+                cv.create_image(cxc, cyc, image=crest)
+            else:
+                cv.create_oval(cxc - 8, cyc - 8, cxc + 8, cyc + 8,
+                               outline="#3a4458", width=1)
+            div = c.get("division")
+            try:
+                div = int(div) if div not in (None, "", 0, "0") else 0
+            except (TypeError, ValueError):
+                div = 0
+            if div:
+                digit = str(div)
+                cv.create_text(cxc, cyc + 1, text=digit, fill="#08090c",
+                               font=("Segoe UI", 10, "bold"))
+                cv.create_text(cxc, cyc, text=digit, fill="#ffffff",
+                               font=("Segoe UI", 10, "bold"))
+            # ПОД иконкой: винрейт L20 (цвет по WR), счёт побед–поражений и
+            # (у лучшей синергии) фиолетовый % синергии
+            rg = int(c.get("recent_games") or 0)
+            rw = int(c.get("recent_wins") or 0)
+            if rg > 0:
+                wr = rw / rg
+                w_txt = f"{round(wr * 100)}%"
+                w_col = (TONE_HIGH if wr >= 0.6 else
+                         (TONE_MID if wr >= 0.45 else TONE_LOW))
+                rec_txt = f" · {rw}–{rg - rw}"
+            else:
+                w_txt, w_col = "—", MUTED
+                rec_txt = " · нет игр"
+            ty = y + 48
+            cv.create_text(8, ty, text=w_txt, fill=w_col, font=f_wr,
+                           anchor="w")
+            rx = 8 + f_wr.measure(w_txt)
+            cv.create_text(rx, ty, text=rec_txt, fill=MUTED, font=f_rec,
+                           anchor="w")
+            if kind == "synergy":
+                swr = c.get("synergy_wr")
+                try:
+                    swr = float(swr) if swr is not None else None
+                except (TypeError, ValueError):
+                    swr = None
+                if swr is not None:
+                    if 0 < swr <= 1.0:
+                        swr *= 100.0
+                    sx = rx + f_rec.measure(rec_txt) + 1
+                    cv.create_text(sx, ty, text=f" · {round(swr)}%",
+                                   fill="#b48cff", font=f_syn, anchor="w")
+            y += ALLY_ROW
         if entries and models:
             cv.create_line(8, y + 2, COL_W - 8, y + 2, fill="#2a3446",
                            width=1)
             y += sep_h
-        for kind, obj, iw, ih, cid in models:
-            if kind == "img":
-                cv.create_image((COL_W - iw) // 2, y + 1, image=obj,
-                                anchor="nw")
+        for m in models:
+            iw, ih = int(m["w"]), int(m["h"])
+            ix = (COL_W - iw) // 2
+            if m["kind"] == "img":
+                cv.create_image(ix, y + 1, image=m["img"], anchor="nw")
             else:
                 cx, cy = COL_W // 2, y + ih // 2
                 ph = None
-                if obj:
-                    ph = self.icons.photo(f"hp{cid or '?'}", obj, size=28)
+                if m.get("icon"):
+                    ph = self.icons.photo(f"hp{m['cid'] or '?'}",
+                                          m["icon"], size=28)
                 if ph is not None:
                     cv.create_image(cx, cy, image=ph)
                 else:
@@ -1214,7 +1387,20 @@ class DraftOverlay:
                                outline="#ffd24a", width=2)
                 cv.create_oval(cx - 2, cy - 2, cx + 2, cy + 2,
                                fill="#ff3b30", outline="")
-            y += ih + 2
+            # подпись: имя чемпиона + размер хитбокса (Small/Medium/Big)
+            ty = y + ih + 2 + 6
+            cls = m["cls"]
+            cls_w = f_cls.measure(cls)
+            max_name_w = max(24, COL_W - 8 - cls_w - 4)
+            ntext, nsz, nw = self._fit_text(m["name"], max_name_w,
+                                            sizes=(8, 7), weight="bold")
+            total = nw + 4 + cls_w
+            tx = max(2, (COL_W - total) // 2)
+            cv.create_text(tx, ty, text=ntext, fill=FG,
+                           font=("Segoe UI", nsz, "bold"), anchor="w")
+            cv.create_text(tx + nw + 4, ty, text=cls, fill=m["cls_col"],
+                           font=("Segoe UI", 8, "bold"), anchor="w")
+            y += ih + ENEMY_LABEL_H + 3
         self._fit_width(force=True)
 
     def _render_scout(self, extra) -> None:
@@ -1265,6 +1451,10 @@ class DraftOverlay:
             tk.Label(self.body, text="профили не загрузились (сеть/прокси?)",
                      bg=BG, fg=TONE_MID, font=("Segoe UI", 9),
                      anchor="w").pack(fill="x", pady=(2, 0))
+        # Предметы моего чемпиона — ниже панели с хитбоксами, чтобы их
+        # можно было скопировать в магазин уже после входа в игру.
+        if extra.get("items_block"):
+            self._render_ingame_items(extra["items_block"])
         self._fit_width()
 
     def _render_scout_board(self, cards, duo_pairs, wrap) -> None:
@@ -1744,6 +1934,28 @@ class DraftOverlay:
                     cache[key] = None
         return cache[key]
 
+    def _model_scale(self, path, num: int, den: int):
+        """PhotoImage в масштабе num/den (напр. 2/3: zoom(2) → subsample(3)).
+
+        Tk умеет только целые zoom/subsample, поэтому для «широких» миниатюр
+        в портативной колонке (≈100 px из 150) берём 2/3, а не 1/2.
+        """
+        if not hasattr(self, "_model_scale_cache"):
+            self._model_scale_cache = {}
+        key = (str(path), int(num), int(den))
+        cache = self._model_scale_cache
+        if key not in cache:
+            orig = self._model_orig(path)
+            if orig is None:
+                cache[key] = None
+            else:
+                try:
+                    img = orig.zoom(num, num) if num > 1 else orig
+                    cache[key] = img.subsample(den, den) if den > 1 else img
+                except Exception:                  # noqa: BLE001
+                    cache[key] = None
+        return cache[key]
+
     def _render_sizechart(self, chart, wrap, compact: bool = False) -> None:
         """Враги: игровой скриншот чемпиона + зона хитбокса.
 
@@ -2136,6 +2348,146 @@ class DraftOverlay:
                 tk.Label(r3, text="нет данных", bg=BG, fg=MUTED,
                          font=("Segoe UI", 8)).pack(side="left")
 
+    # ---------- общие элементы сетки иконок 32 px ----------
+    # Используются в сводке до драфта (ряды банов/предметов/рун) и в билде
+    # пика (руны профиля + мета): ячейка 34×46 (или 34×58, если под
+    # процентом мелко пишется число моих игр «434и»), группа из 4 ячеек,
+    # руна с малыми рунами в два ряда.
+    OC_ICON, OC_CELL_W, OC_UNITS = 32, 34, 4
+    OC_GROUP_W = OC_CELL_W * OC_UNITS
+
+    def _oc_empty_cell(self, parent, dash=True, height=46, bg=BG):
+        c = tk.Frame(parent, bg=bg, width=self.OC_CELL_W, height=height)
+        c.pack(side="left")
+        c.pack_propagate(False)
+        if dash:
+            ph = tk.Frame(c, bg="#0d1017", width=self.OC_ICON,
+                          height=self.OC_ICON)
+            ph.pack()
+            ph.pack_propagate(False)
+            tk.Label(c, text="—", bg=bg, fg=MUTED, pady=0,
+                     font=("Segoe UI", 8, "bold")).pack()
+        return c
+
+    def _oc_cell(self, parent, kind, e, height=46, show_games=False, bg=BG):
+        """Одна ячейка: иконка 32 px + процент под ней (или «—»).
+
+        show_games=True (руны профиля): под процентом мелкой строкой число
+        моих игр этой руной — «434и».
+        """
+        ICON = self.OC_ICON
+        c = tk.Frame(parent, bg=bg, width=self.OC_CELL_W, height=height)
+        c.pack(side="left")
+        c.pack_propagate(False)
+        url = e.get("url") or e.get("icon") or ""
+        rid = (e.get("item_id") or e.get("cid")
+               or e.get("rune_id") or 0)
+        photo = (self.icons.photo(f"{kind}{rid}_{ICON}", url, size=ICON)
+                 if url else None)
+        if photo is not None:
+            tk.Label(c, image=photo, bg=bg, bd=0,
+                     highlightthickness=0).pack()
+        else:
+            ph = tk.Frame(c, bg="#0d1017", width=ICON, height=ICON)
+            ph.pack()
+            ph.pack_propagate(False)
+        wr = e.get("win_rate")
+        try:
+            wr = float(wr) if wr is not None else None
+        except (TypeError, ValueError):
+            wr = None
+        if wr is not None and wr > 0:
+            txt, fg = f"{round(wr)}%", _tone(wr)
+        else:
+            txt, fg = "—", MUTED
+        tk.Label(c, text=txt, bg=bg, fg=fg, pady=0,
+                 font=("Segoe UI", 8, "bold")).pack()
+        if show_games:
+            # мои игры этой руной — мелко под процентом (как «61и» в билде)
+            try:
+                g = int(e.get("games") or 0)
+            except (TypeError, ValueError):
+                g = 0
+            if g > 0:
+                tk.Label(c, text=f"{g}и", bg=bg, fg=MUTED, pady=0,
+                         font=("Segoe UI", 7)).pack()
+        # предметы (мои и мета): наведение = имя, клик = копия в магазин
+        if kind in ("pi", "ri") and (e.get("item_id") or e.get("copy")):
+            self._attach_item_tip(c, e)
+        return c
+
+    def _oc_group(self, parent, kind, entries, height=46, show_games=False,
+                  bg=BG, units=None):
+        units = int(units or self.OC_UNITS)
+        g = tk.Frame(parent, bg=bg, width=self.OC_CELL_W * units,
+                     height=height)
+        g.pack(side="left")
+        g.pack_propagate(False)
+        items = list(entries or [])[:units]
+        if not items:
+            self._oc_empty_cell(g, height=height, bg=bg)
+            return g
+        for e in items:
+            self._oc_cell(g, kind, e, height=height, show_games=show_games,
+                          bg=bg)
+        return g
+
+    def _oc_rune_group(self, parent, kind, entry, height=46, bg=BG):
+        """Руна: большая иконка (keystone) с процентом + малые руны
+        страницы в два ряда справа (3 руны основной ветки; иконка
+        второй ветки + 2 её руны). У личной руны малых нет — только
+        keystone."""
+        GROUP_W = self.OC_GROUP_W
+        g = tk.Frame(parent, bg=bg, width=GROUP_W, height=height)
+        g.pack(side="left")
+        g.pack_propagate(False)
+        if not entry:
+            self._oc_empty_cell(g, height=height, bg=bg)
+            return g
+        self._oc_cell(g, kind, entry, height=height, bg=bg)
+        ex = entry.get("extra") or {}
+        prim = [r for r in (ex.get("primary_minor") or [])
+                if isinstance(r, dict) and (r.get("id") or r.get("url"))]
+        subs = [r for r in (ex.get("sub_runes") or [])
+                if isinstance(r, dict) and (r.get("id") or r.get("url"))]
+        sub_style = ex.get("sub_style") or {}
+        has_sub = bool(sub_style.get("url") or sub_style.get("id"))
+        if not (prim or subs or has_sub):
+            return g
+        SM = 20
+        area = tk.Frame(g, bg=bg, width=GROUP_W - self.OC_CELL_W,
+                        height=height)
+        area.pack(side="left", anchor="n")
+        area.pack_propagate(False)
+
+        def mini_row(items, top_pad):
+            row = tk.Frame(area, bg=bg)
+            row.pack(anchor="w", padx=(1, 0), pady=(top_pad, 0))
+            for prefix, obj in items:
+                url = obj.get("url") or ""
+                rid = obj.get("id") or obj.get("rune_id") or 0
+                photo = (self.icons.photo(f"{prefix}{rid}_{SM}", url,
+                                          size=SM) if url else None)
+                if photo is not None:
+                    tk.Label(row, image=photo, bg=bg, bd=0,
+                             highlightthickness=0).pack(
+                                 side="left", padx=(0, 1))
+                else:
+                    ph = tk.Frame(row, bg="#0d1017", width=SM,
+                                  height=SM)
+                    ph.pack(side="left", padx=(0, 1))
+                    ph.pack_propagate(False)
+
+        if prim:
+            mini_row([("sm", r) for r in prim[:3]], 1)
+        low = []
+        if has_sub:
+            low.append(("ss", sub_style))
+        low += [("sn", r) for r in subs[:2]]
+        if low:
+            mini_row(low, 2)
+        return g
+
     def _render_pre_draft(self, extra) -> None:
         """Сводка до драфта: компактная таблица иконок 2× (32 px).
 
@@ -2190,132 +2542,17 @@ class DraftOverlay:
             f.pack_propagate(False)
             return f
 
-        def empty_cell(parent, dash=True, height=CELL_H):
-            c = tk.Frame(parent, bg=BG, width=CELL_W, height=height)
-            c.pack(side="left")
-            c.pack_propagate(False)
-            if dash:
-                ph = tk.Frame(c, bg="#0d1017", width=ICON, height=ICON)
-                ph.pack()
-                ph.pack_propagate(False)
-                tk.Label(c, text="—", bg=BG, fg=MUTED, pady=0,
-                         font=("Segoe UI", 8, "bold")).pack()
-
-        def cell(parent, kind, e, height=CELL_H, show_games=False):
-            """Одна ячейка: иконка 32 px + процент под ней (или «—»).
-
-            show_games=True (руны профиля): под процентом мелкой строкой
-            число моих игр этой руной — «434и».
-            """
-            c = tk.Frame(parent, bg=BG, width=CELL_W, height=height)
-            c.pack(side="left")
-            c.pack_propagate(False)
-            url = e.get("url") or e.get("icon") or ""
-            rid = (e.get("item_id") or e.get("cid")
-                   or e.get("rune_id") or 0)
-            photo = (self.icons.photo(f"{kind}{rid}_{ICON}", url, size=ICON)
-                     if url else None)
-            if photo is not None:
-                tk.Label(c, image=photo, bg=BG, bd=0,
-                         highlightthickness=0).pack()
-            else:
-                ph = tk.Frame(c, bg="#0d1017", width=ICON, height=ICON)
-                ph.pack()
-                ph.pack_propagate(False)
-            wr = e.get("win_rate")
-            try:
-                wr = float(wr) if wr is not None else None
-            except (TypeError, ValueError):
-                wr = None
-            if wr is not None and wr > 0:
-                txt, fg = f"{round(wr)}%", _tone(wr)
-            else:
-                txt, fg = "—", MUTED
-            tk.Label(c, text=txt, bg=BG, fg=fg, pady=0,
-                     font=("Segoe UI", 8, "bold")).pack()
-            if show_games:
-                # мои игры этой руной — мелко под процентом (как «61и» в билде)
-                try:
-                    g = int(e.get("games") or 0)
-                except (TypeError, ValueError):
-                    g = 0
-                if g > 0:
-                    tk.Label(c, text=f"{g}и", bg=BG, fg=MUTED, pady=0,
-                             font=("Segoe UI", 7)).pack()
-            # предметы (мои и мета): наведение = имя, клик = копия в магазин
-            if kind in ("pi", "ri") and (e.get("item_id") or e.get("copy")):
-                self._attach_item_tip(c, e)
-
-        def group(parent, kind, entries, height=CELL_H, show_games=False):
-            g = tk.Frame(parent, bg=BG, width=GROUP_W, height=height)
-            g.pack(side="left")
-            g.pack_propagate(False)
-            items = list(entries or [])[:UNITS]
-            if not items:
-                empty_cell(g, height=height)
-                return
-            for e in items:
-                cell(g, kind, e, height=height, show_games=show_games)
+        # ячейки/группы/руны — общие методы (см. _oc_* выше)
+        empty_cell = self._oc_empty_cell
+        cell = self._oc_cell
+        group = self._oc_group
+        rune_group = self._oc_rune_group
 
         def with_boots(items, boots):
             out = list(items or [])[:3]
             if boots:
                 out.append(boots)
             return out
-
-        def rune_group(parent, kind, entry, height=CELL_H):
-            """Руна: большая иконка (keystone) с процентом + малые руны
-            страницы в два ряда справа (3 руны основной ветки; иконка
-            второй ветки + 2 её руны). У личной руны малых нет — только
-            keystone."""
-            g = tk.Frame(parent, bg=BG, width=GROUP_W, height=height)
-            g.pack(side="left")
-            g.pack_propagate(False)
-            if not entry:
-                empty_cell(g, height=height)
-                return
-            cell(g, kind, entry, height=height)
-            ex = entry.get("extra") or {}
-            prim = [r for r in (ex.get("primary_minor") or [])
-                    if isinstance(r, dict) and (r.get("id") or r.get("url"))]
-            subs = [r for r in (ex.get("sub_runes") or [])
-                    if isinstance(r, dict) and (r.get("id") or r.get("url"))]
-            sub_style = ex.get("sub_style") or {}
-            has_sub = bool(sub_style.get("url") or sub_style.get("id"))
-            if not (prim or subs or has_sub):
-                return
-            SM = 20
-            area = tk.Frame(g, bg=BG, width=GROUP_W - CELL_W,
-                            height=height)
-            area.pack(side="left", anchor="n")
-            area.pack_propagate(False)
-
-            def mini_row(items, top_pad):
-                row = tk.Frame(area, bg=BG)
-                row.pack(anchor="w", padx=(1, 0), pady=(top_pad, 0))
-                for prefix, obj in items:
-                    url = obj.get("url") or ""
-                    rid = obj.get("id") or obj.get("rune_id") or 0
-                    photo = (self.icons.photo(f"{prefix}{rid}_{SM}", url,
-                                              size=SM) if url else None)
-                    if photo is not None:
-                        tk.Label(row, image=photo, bg=BG, bd=0,
-                                 highlightthickness=0).pack(
-                                     side="left", padx=(0, 1))
-                    else:
-                        ph = tk.Frame(row, bg="#0d1017", width=SM,
-                                      height=SM)
-                        ph.pack(side="left", padx=(0, 1))
-                        ph.pack_propagate(False)
-
-            if prim:
-                mini_row([("sm", r) for r in prim[:3]], 1)
-            low = []
-            if has_sub:
-                low.append(("ss", sub_style))
-            low += [("sn", r) for r in subs[:2]]
-            if low:
-                mini_row(low, 2)
 
         for mi, m in enumerate(mains):
             if mi:
@@ -2581,26 +2818,59 @@ class DraftOverlay:
         tk.Label(self.body, text=f"v{VERSION}", bg=BG, fg="#4a5262",
                  font=("Segoe UI", 7)).pack(anchor="e", pady=(6, 0))
 
-    def _render_build(self, build) -> None:
-        """Блок предметов для пика: компактная сетка иконок 32 px с процентами.
+    # ---------- предметы и руны билда (драфт, игровая панель, портатив) ----------
+    def _item_cell(self, parent, kind, e, icon_sz, cell_w, cell_h, bg=BG,
+                   has_wr=True, show_games=False):
+        """Ячейка предмета: иконка + винрейт (+ число моих игр для «моих»).
 
-        Три группы в один ряд: «мета» (op.gg, до 3 предметов + ботинки),
-        «мои» (личная история) и «линия» (мета lolalytics по линии). Никаких
-        названий предметов и «56% · 263и» — только иконка и винрейт под ней
-        (у «линии» винрейта нет, там просто иконки).
+        У «меты» и «линии» под иконкой только винрейт (у линии его нет);
+        у «моих» предметов под процентом мелко число моих игр этой вещью —
+        «61и». Наведение/клик — подсказка и копирование в магазин.
         """
-        if not build:
-            return
-        tag = "пик" if build.get("locked") else "наведение"
-        locked = bool(build.get("locked"))
-        box = tk.Frame(self.body, bg=BG)
-        box.pack(fill="x", pady=(4, 2))
-        tk.Label(box, text=f"{build.get('name') or ''} · {tag}", bg=BG,
-                 fg=ACCENT if locked else MUTED,
-                 font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        c = tk.Frame(parent, bg=bg, width=cell_w, height=cell_h)
+        c.pack(side="left")
+        c.pack_propagate(False)
+        iid = e.get("item_id") or 0
+        url = e.get("url") or ""
+        photo = (self.icons.photo(f"{kind}{iid}_{icon_sz}", url,
+                                  size=icon_sz)
+                 if url and iid else None)
+        if photo is not None:
+            tk.Label(c, image=photo, bg=bg, bd=0,
+                     highlightthickness=0).pack()
+        else:
+            ph = tk.Frame(c, bg="#0d1017", width=icon_sz, height=icon_sz)
+            ph.pack()
+            ph.pack_propagate(False)
+        if has_wr:
+            wr = e.get("win_rate")
+            try:
+                wr = float(wr) if wr is not None else None
+            except (TypeError, ValueError):
+                wr = None
+            if wr is not None and 0 < wr <= 1:
+                wr *= 100.0
+            if wr is not None and wr > 0:
+                txt, fg = f"{round(wr)}%", _tone(wr)
+            else:
+                txt, fg = "—", MUTED
+            tk.Label(c, text=txt, bg=bg, fg=fg, pady=0,
+                     font=("Segoe UI", 8, "bold")).pack()
+            if show_games:
+                try:
+                    g = int(e.get("games") or 0)
+                except (TypeError, ValueError):
+                    g = 0
+                if g > 0:
+                    tk.Label(c, text=f"{g}и", bg=bg, fg=MUTED, pady=0,
+                             font=("Segoe UI", 7)).pack()
+        # наведение = имя, клик = копировать в магазин
+        self._attach_item_tip(c, e)
+        return c
 
-        icon_sz = 32
-        cell_w, cell_h = 34, 46
+    def _item_groups(self, build):
+        """Группы предметов: (подпись, kind, entries, units, has_wr,
+        show_games, цвет подписи)."""
         main_items = list(build.get("items") or [])
         boots = build.get("boots")
         meta_items = main_items + ([boots] if boots else [])
@@ -2616,70 +2886,148 @@ class DraftOverlay:
                 pass
         groups = []
         if meta_items:
-            groups.append(("мета", "bi", meta_items[:4], 4, True, ACCENT))
+            groups.append(("мета", "bi", meta_items[:4], 4, True, False,
+                           ACCENT))
         if personal:
-            groups.append((my_title, "bp", personal[:3], 3, True, TONE_HIGH))
+            groups.append((my_title, "bp", personal[:3], 3, True, True,
+                           TONE_HIGH))
         if line_meta:
-            groups.append(("линия", "bl", line_meta[:3], 3, False, MUTED))
+            groups.append(("линия", "bl", line_meta[:3], 3, False, False,
+                           MUTED))
+        return groups
+
+    def _render_item_groups(self, parent, build, bg=BG, gap=8, icon_sz=32,
+                            cell_w=34, cell_h=58, cap_sz=8):
+        """Три группы предметов в одну строку: «мета» (op.gg, 3 + ботинки),
+        «мои (N игр)» (личная история) и «линия» (lolalytics, без %)."""
+        groups = self._item_groups(build)
         if not groups:
             return
-        cap = tk.Frame(box, bg=BG)
+        cap = tk.Frame(parent, bg=bg)
         cap.pack(fill="x", pady=(1, 0))
-        cells = tk.Frame(box, bg=BG)
+        cells = tk.Frame(parent, bg=bg)
         cells.pack(fill="x")
-        for gi, (title, kind, items, units, has_wr,
+        for gi, (title, kind, items, units, has_wr, show_games,
                  fg_title) in enumerate(groups):
             if gi:
-                sp1 = tk.Frame(cap, bg=BG, width=8, height=13)
+                sp1 = tk.Frame(cap, bg=bg, width=gap, height=13)
                 sp1.pack(side="left")
                 sp1.pack_propagate(False)
-                sp2 = tk.Frame(cells, bg=BG, width=8, height=cell_h)
+                sp2 = tk.Frame(cells, bg=bg, width=gap, height=cell_h)
                 sp2.pack(side="left")
                 sp2.pack_propagate(False)
-            cholder = tk.Frame(cap, bg=BG, width=units * cell_w, height=13)
+            cholder = tk.Frame(cap, bg=bg, width=units * cell_w, height=13)
             cholder.pack(side="left")
             cholder.pack_propagate(False)
             # подписи групп («мета», «мои (N игр)», «линия») — 8 pt bold,
             # как «баны» в сводке, а не мелкий 7 pt
-            tk.Label(cholder, text=title, bg=BG, fg=fg_title,
-                     font=("Segoe UI", 8, "bold"), bd=0, padx=0,
+            tk.Label(cholder, text=title, bg=bg, fg=fg_title,
+                     font=("Segoe UI", cap_sz, "bold"), bd=0, padx=0,
                      pady=0).place(x=2, rely=0.5, anchor="w")
-            g = tk.Frame(cells, bg=BG, width=units * cell_w, height=cell_h)
+            g = tk.Frame(cells, bg=bg, width=units * cell_w, height=cell_h)
             g.pack(side="left")
             g.pack_propagate(False)
             for e in items[:units]:
-                c = tk.Frame(g, bg=BG, width=cell_w, height=cell_h)
-                c.pack(side="left")
-                c.pack_propagate(False)
-                iid = e.get("item_id") or 0
-                url = e.get("url") or ""
-                photo = (self.icons.photo(f"{kind}{iid}_{icon_sz}", url,
-                                          size=icon_sz)
-                         if url and iid else None)
-                if photo is not None:
-                    tk.Label(c, image=photo, bg=BG, bd=0,
-                             highlightthickness=0).pack()
-                else:
-                    ph = tk.Frame(c, bg="#0d1017", width=icon_sz,
-                                  height=icon_sz)
-                    ph.pack()
-                    ph.pack_propagate(False)
-                if has_wr:
-                    wr = e.get("win_rate")
-                    try:
-                        wr = float(wr) if wr is not None else None
-                    except (TypeError, ValueError):
-                        wr = None
-                    if wr is not None and 0 < wr <= 1:
-                        wr *= 100.0
-                    if wr is not None and wr > 0:
-                        txt, fg = f"{round(wr)}%", _tone(wr)
-                    else:
-                        txt, fg = "—", MUTED
-                    tk.Label(c, text=txt, bg=BG, fg=fg, pady=0,
-                             font=("Segoe UI", 8, "bold")).pack()
-                # наведение = имя, клик = копировать в магазин
-                self._attach_item_tip(c, e)
+                self._item_cell(g, kind, e, icon_sz, cell_w, cell_h, bg=bg,
+                                has_wr=has_wr, show_games=show_games)
+
+    def _render_pick_runes(self, parent, build) -> None:
+        """Руны для экрана пика: «профиль (N игр)» — мои частые руны с
+        винрейтом и числом игр, «мета» — рекомендуемая руна OP.GG с малыми
+        рунами в два ряда. После пика в клиенте выбирают руны — теперь они
+        видны и в оверлее, а не только в сводке до драфта."""
+        mine = list(build.get("my_runes") or [])[:4]
+        meta = build.get("rune")
+        if not mine and not meta:
+            return
+        RUNE_H = 58
+        GROUP_W = self.OC_GROUP_W
+        LABEL_W, GAP = 54, 8
+        cg = build.get("champ_games")
+        try:
+            cg = int(cg or 0)
+        except (TypeError, ValueError):
+            cg = 0
+        if cg <= 0:
+            try:
+                cg = int(build.get("personal_games") or 0)
+            except (TypeError, ValueError):
+                cg = 0
+        cap = tk.Frame(parent, bg=BG)
+        cap.pack(fill="x", pady=(4, 0))
+        sp = tk.Frame(cap, bg=BG, width=LABEL_W, height=13)
+        sp.pack(side="left")
+        sp.pack_propagate(False)
+        h1 = tk.Frame(cap, bg=BG, width=GROUP_W, height=13)
+        h1.pack(side="left")
+        h1.pack_propagate(False)
+        tk.Label(h1, text=f"профиль ({cg} {_igr_word(cg)})", bg=BG,
+                 fg=TONE_HIGH, font=("Segoe UI", 8, "bold"), bd=0, padx=0,
+                 pady=0).place(x=2, rely=0.5, anchor="w")
+        sp2 = tk.Frame(cap, bg=BG, width=GAP, height=13)
+        sp2.pack(side="left")
+        sp2.pack_propagate(False)
+        h2 = tk.Frame(cap, bg=BG, width=GROUP_W, height=13)
+        h2.pack(side="left")
+        h2.pack_propagate(False)
+        tk.Label(h2, text="мета", bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 8, "bold"), bd=0, padx=0,
+                 pady=0).place(x=2, rely=0.5, anchor="w")
+        row = tk.Frame(parent, bg=BG)
+        row.pack(fill="x", pady=(1, 0))
+        lf = tk.Frame(row, bg=BG, width=LABEL_W, height=RUNE_H)
+        lf.pack(side="left")
+        lf.pack_propagate(False)
+        tk.Label(lf, text="руны", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 8, "bold")).place(x=0, rely=0.5,
+                                                     anchor="w")
+        self._oc_group(row, "pr", mine, height=RUNE_H, show_games=True)
+        gap = tk.Frame(row, bg=BG, width=GAP, height=RUNE_H)
+        gap.pack(side="left")
+        gap.pack_propagate(False)
+        self._oc_rune_group(row, "rr", meta, height=RUNE_H)
+
+    def _render_ingame_items(self, build) -> None:
+        """Предметы моего чемпиона в игре — под полосой хитбоксов.
+
+        Те же три группы, что в драфте («мета» / «мои (N игр)» / «линия»),
+        с подсказкой и копированием в магазин по клику: после входа в игру
+        блок пика пропадает, а скопировать предмет всё ещё нужно.
+        """
+        if not build:
+            return
+        from .lcu import ROLE_RU
+        box = tk.Frame(self.body, bg=BG)
+        box.pack(fill="x", pady=(4, 0))
+        role = str(build.get("role") or "")
+        title = f"предметы · {build.get('name') or ''}"
+        if role:
+            title += f" · {ROLE_RU.get(role, role)}"
+        tk.Label(box, text=title, bg=BG, fg=ACCENT,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w")
+        self._render_item_groups(box, build)
+
+    def _render_build(self, build) -> None:
+        """Блок предметов и рун для пика (компактная сетка 32 px).
+
+        Предметы — три группы в один ряд: «мета» (op.gg, до 3 предметов +
+        ботинки), «мои» (личная история) и «линия» (мета lolalytics по
+        линии). Под процентом у «моих» предметов мелко число моих игр этой
+        вещью («61и»); у «меты» только процент, у «линии» процента нет.
+        Ниже — руны: профиль (мои частые руны с винрейтом и числом игр) и
+        мета (рекомендуемая руна с малыми рунами).
+        """
+        if not build:
+            return
+        tag = "пик" if build.get("locked") else "наведение"
+        locked = bool(build.get("locked"))
+        box = tk.Frame(self.body, bg=BG)
+        box.pack(fill="x", pady=(4, 2))
+        tk.Label(box, text=f"{build.get('name') or ''} · {tag}", bg=BG,
+                 fg=ACCENT if locked else MUTED,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        self._render_item_groups(box, build)
+        self._render_pick_runes(box, build)
         # Ситуативные подсказки под драфт (если враги уже видны) — одной
         # строкой мелким шрифтом, без «почему» простынёй.
         notes = build.get("situational") or []

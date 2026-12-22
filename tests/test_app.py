@@ -3190,14 +3190,38 @@ def test_overlay_renders_draft_compact() -> None:
         "boots": {"item_id": 3047, "name": "Plated Steelcaps",
                   "win_rate": 50.09, "url": "", "copy": "Plated"},
         "personal": [{"item_id": 3084, "name": "Heartsteel",
-                      "win_rate": 56, "url": "", "copy": "Heartsteel"},
+                      "win_rate": 56, "games": 61, "url": "",
+                      "copy": "Heartsteel"},
                      {"item_id": 6664, "name": "Hollow Radiance",
-                      "win_rate": 55, "url": "", "copy": "Hollow"}],
+                      "win_rate": 55, "games": 48, "url": "",
+                      "copy": "Hollow"}],
         "meta": [{"item_id": 2510, "name": "Dusk and Dawn", "url": "",
                   "copy": "Dusk"},
                  {"item_id": 3111, "name": "Mercury's Treads", "url": "",
                   "copy": "Mercury's"}],
         "personal_games": 610,
+        "champ_games": 610,
+        "rune": {"rune_id": 8465, "name": "Guardian", "win_rate": 48.9,
+                 "games": 1169, "url": "",
+                 "extra": {
+                     "primary_minor": [
+                         {"id": 8446, "name": "Demolish", "url": ""},
+                         {"id": 8463, "name": "Font of Life", "url": ""},
+                         {"id": 8401, "name": "Shield Bash", "url": ""}],
+                     "sub_style": {"id": 8200, "name": "Sorcery",
+                                   "url": ""},
+                     "sub_runes": [
+                         {"id": 8224, "name": "Axiom Arcanist", "url": ""},
+                         {"id": 8210, "name": "Transcendence", "url": ""}]}},
+        "my_runes": [
+            {"rune_id": 8437, "name": "Grasp of the Undying",
+             "win_rate": 52.3, "games": 88, "url": ""},
+            {"rune_id": 8465, "name": "Guardian", "win_rate": 51.6,
+             "games": 434, "url": ""},
+            {"rune_id": 9923, "name": "Hail of Blades", "win_rate": 46.3,
+             "games": 80, "url": ""},
+            {"rune_id": 8439, "name": "Aftershock", "win_rate": 87.5,
+             "games": 8, "url": ""}],
     }
     extra = {
         "status": {"level": "ok", "detail": "клиент запущен · драфт"},
@@ -3264,8 +3288,23 @@ def test_overlay_renders_draft_compact() -> None:
         check("пик-экран: шапка уже с ролью — строка «роль:» не дублируется",
               not any(t.strip().lower().startswith("роль:")
                       for t in texts), str(texts[:8]))
-        check("пик-экран: билд-сетка 32 px — 7 ячеек (мета 3 + мои 2 + линия 2)",
-              sizes.get((34, 46)) == 7, str(sizes))
+        check("пик-экран: билд-сетка 32 px — 7 ячеек предметов + 5 ячеек рун (34×58)",
+              sizes.get((34, 58)) == 12 and sizes.get((34, 46)) is None,
+              str(sizes))
+        check("пик-экран: под процентом «моих» предметов — мои игры (61и, 48и), "
+              "у меты и линии игр нет",
+              all(t in texts for t in ("61и", "48и"))
+              and sorted(t for t in texts
+                         if t.endswith("и") and t[:-1].isdigit()) ==
+              sorted(["61и", "48и", "434и", "88и", "80и", "8и"]),
+              str([t for t in texts
+                   if t.endswith("и") and t[:-1].isdigit()]))
+        check("пик-экран: руны после пика — «профиль (610 игр)» + «мета» + ряд «руны»",
+              "профиль (610 игр)" in texts and "руны" in texts
+              and all(p in texts for p in ("52%", "46%", "88%", "49%")),
+              str([t for t in texts
+                   if t in ("руны", "мета", "профиль (610 игр)", "52%",
+                            "46%", "88%", "49%")]))
         check("пик-экран: билд без названий предметов, только проценты",
               all(p in texts for p in ("56%", "50%", "55%"))
               and not any(t in texts for t in (
@@ -3305,6 +3344,32 @@ def test_overlay_renders_draft_compact() -> None:
                       ov._tip_hint.cget("text")),
                   f"clip={clip!r} hint={ov._tip_hint.cget('text')!r}")
             ov._tip_hide()
+        # Без банов (мой бан уже сделан или фаза пика) блока «кого банить»
+        # нет, а руны и билд остаются.
+        extra2 = dict(extra)
+        extra2.pop("ban_advice", None)
+        extra2.pop("personal_bans", None)
+        ov.queue.put(("picks", picks, "роль: лес · твой ход · 12с", build,
+                      extra2))
+        for _ in range(3):
+            ov.root.update()
+            ov._pump()
+        ov.root.update_idletasks()
+        texts2 = []
+
+        def walk2(w):
+            for ch in w.winfo_children():
+                if ch.winfo_class() == "Label":
+                    texts2.append(str(ch.cget("text")))
+                walk2(ch)
+
+        walk2(ov.body)
+        check("пик-экран: без банов блока «кого банить» нет, а руны остаются",
+              not any("кого банить" in t or "ИХ WR ПРОТИВ ТЕБЯ" in t
+                      for t in texts2)
+              and "руны" in texts2 and "профиль (610 игр)" in texts2,
+              str([t for t in texts2
+                   if "банить" in t or t in ("руны", "профиль (610 игр)")]))
         check("пик-экран: окно компактное по высоте",
               ov.root.winfo_reqheight() < 620,
               f"reqh={ov.root.winfo_reqheight()}")
@@ -3641,17 +3706,19 @@ def test_overlay_pre_draft_separator_and_long_name() -> None:
 
 
 def test_overlay_portable_mode_scout() -> None:
-    """1.3.8: портативный режим в игре — узкая колонка 3 иконок + хитбоксы."""
+    """1.3.8: портативный режим в игре — колонка 132 px: союзники с рангом и
+    L20 WR, крупные модели врагов с именем и размером хитбокса, предметы."""
     from draft.settings import load_config
     from draft.ui import DraftOverlay
 
     cfg = load_config(ensure_test_config())
     ov = DraftOverlay(cfg)
 
-    def card(team, name, champ, cid, rg, rw, syn=None, is_self=False):
+    def card(team, name, champ, cid, rg, rw, syn=None, is_self=False,
+             tier="PLATINUM", div=2):
         d = {"team": team, "riot_id": f"{name}#RU1", "name": name,
              "tag": "RU1", "champion": champ, "champion_key": champ,
-             "cid": cid, "icon": "", "tier": "PLATINUM", "division": 2,
+             "cid": cid, "icon": "", "tier": tier, "division": div,
              "lp": 50, "rank_short": "", "rank_text": "",
              "recent_games": rg, "recent_wins": rw, "recent_text": "",
              "champ_games": 5, "flags": [], "score": 50.0, "cold": False,
@@ -3665,30 +3732,57 @@ def test_overlay_portable_mode_scout() -> None:
 
     cards = [
         card("ally", "Я", "Shen", 98, 20, 19, is_self=True),     # себя не берём
-        card("ally", "A", "Vel'Koz", 161, 20, 8, syn=57.0),      # синергия 57%
+        card("ally", "A", "Vel'Koz", 161, 20, 8, syn=57.0,
+             tier="EMERALD", div=4),                              # синергия 57%
         card("ally", "B", "Fiora", 114, 20, 14, syn=51.0),       # WR 70%
-        card("ally", "C", "Ezreal", 81, 20, 11, syn=49.0),       # WR 55%
+        card("ally", "C", "Ezreal", 81, 20, 11, syn=49.0,
+             tier="GOLD", div=1),                                 # WR 55%
         card("ally", "D", "Yasuo", 157, 20, 17, syn=None),       # WR 85%
         card("enemy", "E1", "Xayah", 498, 20, 10),
-        card("enemy", "E2", "Diana", 131, 20, 10),
+        card("enemy", "E2", "Gnar", 150, 20, 10),
     ]
+    duo_pairs = [{"a": "Я#RU1", "b": "C#RU1", "games": 5, "wins": 3}]
+    items_block = {
+        "cid": 98, "name": "Shen", "role": "jungle", "patch": "16.24.1",
+        "items": [{"item_id": 2525, "name": "Protoplasm Harness",
+                   "win_rate": 56.0, "url": "", "copy": "Protoplasm"}],
+        "boots": {"item_id": 3047, "name": "Plated Steelcaps",
+                  "win_rate": 50.0, "url": "", "copy": "Plated"},
+        "personal": [{"item_id": 3084, "name": "Heartsteel",
+                      "win_rate": 56.0, "games": 61, "url": "",
+                      "copy": "Heartsteel"}],
+        "meta": [{"item_id": 2510, "name": "Dusk and Dawn", "url": "",
+                  "copy": "Dusk"}],
+        "personal_games": 610,
+    }
     extra = {
         "cards": cards, "loaded": 10, "region": "RU",
-        "synergy_with": "Shen", "plan": {"lines": [], "duo_pairs": []},
+        "synergy_with": "Shen",
+        "plan": {"lines": [], "duo_pairs": duo_pairs},
         "sizechart": [
             {"name": "Xayah", "hb": "M", "radius": 65.0, "cid": 498,
              "key": "xayah", "note": "", "icon": ""},
-            {"name": "Diana", "hb": "M", "radius": 65.0, "cid": 131,
-             "key": "diana", "note": "", "icon": ""}],
+            {"name": "Gnar", "hb": "S", "radius": 55.0, "cid": 150,
+             "key": "gnar", "note": "", "icon": ""}],
+        "items_block": items_block,
     }
     try:
         ch = ov._portable_choice(cards)
         check("портатив: лучшая синергия — Vel'Koz, два лучших WR — Yasuo и Fiora",
               (ch.get("synergy") or {}).get("champion") == "Vel'Koz"
               and [c.get("champion") for c in ch.get("winrate") or []] ==
-              ["Yasuo", "Fiora"],
-              str((ch.get("synergy") or {}).get("champion")) + " / " +
-              str([c.get("champion") for c in ch.get("winrate") or []]))
+              ["Yasuo", "Fiora"]
+              and [(c.get("champion"), k) for c, k in ch["entries"]] ==
+              [("Vel'Koz", "synergy"), ("Yasuo", "winrate"),
+               ("Fiora", "winrate")],
+              str(ch.get("entries")))
+        chd = ov._portable_choice(cards, duo_pairs)
+        check("портатив: напарник по пати (Ezreal) входит в тройку вместо второго WR",
+              [c.get("champion") for c in chd.get("duo") or []] == ["Ezreal"]
+              and [(c.get("champion"), k) for c, k in chd["entries"]] ==
+              [("Vel'Koz", "synergy"), ("Ezreal", "duo"),
+               ("Yasuo", "winrate")],
+              str(chd.get("entries")))
         ov.post_scout(extra)
         for _ in range(3):
             ov.root.update()
@@ -3706,6 +3800,26 @@ def test_overlay_portable_mode_scout() -> None:
         canv = [w for w in ov.body.winfo_children()
                 if w.winfo_class() == "Canvas"]
         cv = canv[0] if canv else None
+        texts, sizes, labels = [], {}, []
+
+        def walk(w):
+            for chh in w.winfo_children():
+                if chh.winfo_class() == "Label":
+                    labels.append(str(chh.cget("text")))
+                if chh.winfo_class() == "Frame":
+                    try:
+                        key = (int(chh.cget("width")),
+                               int(chh.cget("height")))
+                        sizes[key] = sizes.get(key, 0) + 1
+                    except Exception:                      # noqa: BLE001
+                        pass
+                walk(chh)
+
+        if cv is not None:
+            for i in cv.find_all():
+                if cv.type(i) == "text":
+                    texts.append(str(cv.itemcget(i, "text")))
+        walk(ov.body)
         check("портатив: включён — заголовок пуст, настройки и +/− скрыты, × и ◱ на месте",
               ov.portable and str(ov.header.cget("text")) == ""
               and ov.btn_settings.winfo_manager() == ""
@@ -3716,14 +3830,35 @@ def test_overlay_portable_mode_scout() -> None:
               f"settings={ov.btn_settings.winfo_manager()!r} "
               f"plus={ov.btn_op_plus.winfo_manager()!r} "
               f"minus={ov.btn_op_minus.winfo_manager()!r}")
-        check("портатив: одна узкая колонка Canvas (ширина 64, ~3 иконки + хитбоксы)",
-              cv is not None and int(cv.cget("width")) == 64
-              and int(cv.cget("height")) > 150
-              and len(canv) == 1,
+        check("портатив: колонка Canvas 110 px — уже на ~17%, только союзники + хитбоксы",
+              cv is not None and int(cv.cget("width")) == 110
+              and int(cv.cget("height")) > 380 and len(canv) == 1,
               f"canv={len(canv)} "
               f"size={(cv.cget('width'), cv.cget('height')) if cv else None}")
-        check("портатив: окно сжалось по ширине колонки",
-              ov.root.winfo_reqwidth() < 120,
+        check("портатив: у союзников под иконкой WR за L20, счёт и % синергии "
+              "(40%, 8–12, 57%, 55%, 11–9, 85%, 17–3)",
+              all(t in texts for t in ("40%", " · 8–12", " · 57%", "55%",
+                                       " · 11–9", "85%", " · 17–3")),
+              str(texts))
+        check("портатив: у моделей врагов имя и размер хитбокса (Xayah Medium, Gnar Small)",
+              all(t in texts for t in ("Xayah", "Medium", "Gnar", "Small")),
+              str(texts))
+        img_widths = []
+        if cv is not None:
+            for i in cv.find_all():
+                if cv.type(i) == "image":
+                    bb = cv.bbox(i)
+                    if bb:
+                        img_widths.append(bb[2] - bb[0])
+        check("портатив: модели врагов занимают всю ширину колонки (Xayah 150→100 px, масштаб 2/3)",
+              max(img_widths or [0]) >= 95, str(img_widths))
+        check("портатив: герб ранга крупнее доски (26→27 px, было 20) и предметов в портативе нет",
+              27 in img_widths if img_widths else False
+              and "предметы · Shen" not in labels
+              and sizes.get((30, 54)) is None,
+              f"img_widths={img_widths} labels={labels[:6]}")
+        check("портатив: окно по ширине колонки (104–135 px)",
+              104 <= ov.root.winfo_reqwidth() <= 135,
               f"reqw={ov.root.winfo_reqwidth()}")
         ov.toggle_portable()
         for _ in range(3):
@@ -3742,12 +3877,415 @@ def test_overlay_portable_mode_scout() -> None:
         ov.quit()
 
 
+def test_overlay_ingame_scout_items() -> None:
+    """1.3.8: в игре под полосой хитбоксов — предметы моего чемпиона с копией."""
+    from draft.settings import load_config
+    from draft.ui import DraftOverlay
+
+    cfg = load_config(ensure_test_config())
+    ov = DraftOverlay(cfg)
+
+    def card(team, name, champ, cid):
+        return {"team": team, "riot_id": f"{name}#RU1", "name": name,
+                "tag": "RU1", "champion": champ, "champion_key": champ,
+                "cid": cid, "icon": "", "tier": "PLATINUM", "division": 2,
+                "lp": 50, "rank_short": "", "rank_text": "",
+                "recent_games": 20, "recent_wins": 12, "recent_text": "",
+                "champ_games": 5, "flags": [], "score": 50.0, "cold": False,
+                "hitbox": "M", "level": 100, "position": "",
+                "is_bot": False, "autofilled": False, "smurf": False,
+                "duo_with": [], "blocked": False, "block_label": "",
+                "is_self": champ == "Shen"}
+
+    cards = [card("ally", "Я", "Shen", 98), card("ally", "A", "Vi", 254),
+             card("enemy", "E", "Xayah", 498)]
+    items_block = {
+        "cid": 98, "name": "Shen", "role": "jungle", "patch": "16.24.1",
+        "items": [
+            {"item_id": 2525, "name": "Protoplasm Harness",
+             "win_rate": 56.0, "url": "", "copy": "Protoplasm"},
+            {"item_id": 2502, "name": "Unending Despair",
+             "win_rate": 56.0, "url": "", "copy": "Unending"}],
+        "boots": {"item_id": 3047, "name": "Plated Steelcaps",
+                  "win_rate": 50.0, "url": "", "copy": "Plated"},
+        "personal": [
+            {"item_id": 3084, "name": "Heartsteel", "win_rate": 56.0,
+             "games": 61, "url": "", "copy": "Heartsteel"},
+            {"item_id": 6664, "name": "Hollow Radiance", "win_rate": 55.0,
+             "games": 48, "url": "", "copy": "Hollow"}],
+        "meta": [{"item_id": 2510, "name": "Dusk and Dawn", "url": "",
+                  "copy": "Dusk"}],
+        "personal_games": 610,
+    }
+    extra = {
+        "cards": cards, "loaded": 2, "region": "RU", "synergy_with": "Shen",
+        "plan": {"lines": [], "duo_pairs": []},
+        "sizechart": [{"name": "Xayah", "hb": "M", "radius": 65.0,
+                       "cid": 498, "key": "xayah", "note": "", "icon": ""}],
+        "items_block": items_block,
+    }
+    try:
+        ov.post_scout(extra)
+        for _ in range(3):
+            ov.root.update()
+            ov._pump()
+        ov.root.update_idletasks()
+        texts, item_cells, sizes = [], [], {}
+
+        def walk(w):
+            for chh in w.winfo_children():
+                if chh.winfo_class() == "Label":
+                    texts.append(str(chh.cget("text")))
+                if chh.winfo_class() == "Frame":
+                    if hasattr(chh, "_oc_item"):
+                        item_cells.append(chh)
+                    try:
+                        key = (int(chh.cget("width")),
+                               int(chh.cget("height")))
+                        sizes[key] = sizes.get(key, 0) + 1
+                    except Exception:                      # noqa: BLE001
+                        pass
+                walk(chh)
+
+        walk(ov.body)
+        check("игра: под хитбоксами — заголовок «предметы · Shen · лес» и 3 группы",
+              "предметы · Shen · лес" in texts
+              and "мои (610 игр)" in texts and "линия" in texts,
+              str([t for t in texts
+                   if "предмет" in t or "мои" in t or t == "линия"]))
+        check("игра: 6 ячеек предметов 34×58; у «моих» % и игры (61и, 48и), у меты только %",
+              sizes.get((34, 58)) == 6
+              and all(t in texts for t in ("61и", "48и", "56%", "50%", "55%"))
+              and sorted(t for t in texts
+                         if t.endswith("и") and t[:-1].isdigit()) ==
+              ["48и", "61и"],
+              f"sizes={sizes} texts={texts}")
+        cell = next((c for c in item_cells
+                     if c._oc_item.get("copy") == "Protoplasm"), None)
+        check("игра: предметы кликабельны — подсказка и копия «Protoplasm»",
+              cell is not None,
+              str([c._oc_item.get("copy") for c in item_cells]))
+        if cell is not None:
+            ov._tip_show(cell, cell._oc_item)
+            ov.root.update_idletasks()
+            ov.root.clipboard_clear()
+            ov._copy_item(cell._oc_item)
+            try:
+                clip = str(ov.root.clipboard_get())
+            except Exception:                          # noqa: BLE001
+                clip = ""
+            check("игра: клик копирует «Protoplasm» в буфер",
+                  clip == "Protoplasm"
+                  and "Скопировано: Protoplasm" in str(
+                      ov._tip_hint.cget("text")),
+                  f"clip={clip!r}")
+            ov._tip_hide()
+        extra2 = dict(extra)
+        extra2.pop("items_block", None)
+        ov.post_scout(extra2)
+        for _ in range(3):
+            ov.root.update()
+            ov._pump()
+        ov.root.update_idletasks()
+        texts2 = []
+
+        def walk2(w):
+            for chh in w.winfo_children():
+                if chh.winfo_class() == "Label":
+                    texts2.append(str(chh.cget("text")))
+                walk2(chh)
+
+        walk2(ov.body)
+        check("игра: без items_block панели предметов нет",
+              not any("предметы ·" in t for t in texts2), str(texts2[:8]))
+    finally:
+        ov.quit()
+
+
+def test_my_ban_done_hides_ban_advice() -> None:
+    """1.3.8: после своего бана блок «кого банить» скрывается; в пике его нет."""
+    from draft.lcu import parse_session
+    from draft.settings import load_config
+    from draft import main as m
+
+    cfg = load_config(ensure_test_config("ban_guard_cfg.json"))
+    cfg.data.update({"role": "jungle", "auto_role": True,
+                     "pools": {"jungle": ["Shen"]}, "pool": ["Shen"]})
+    champs = {98: ch.Champion(cid=98, name="Shen", tags=("Tank",)),
+              24: ch.Champion(cid=24, name="Jax"),
+              10: ch.Champion(cid=10, name="Kayle"),
+              121: ch.Champion(cid=121, name="Kha'Zix")}
+
+    def sess(actions, phase="BAN_PICK"):
+        return {"phase": phase, "localPlayerCellId": 1,
+                "timer": {"phase": phase, "adjustedTimeLeftInPhase": 20},
+                "myTeam": [{"cellId": i, "championId": 0,
+                            "assignedPosition": "JUNGLE" if i == 1 else ""}
+                           for i in range(5)],
+                "theirTeam": [{"cellId": 5 + i, "championId": 0}
+                              for i in range(5)],
+                "actions": [actions]}
+
+    tmp = Path(tempfile.gettempdir()) / "opencode"
+    db = tmp / "ban_guard.db"
+    if db.is_file():
+        db.unlink()
+    cache = Cache(db)
+    try:
+        d1 = parse_session(sess([
+            {"id": 0, "actorCellId": 0, "type": "ban", "isAllyAction": True,
+             "isComplete": True, "isInProgress": False, "championId": 10},
+            {"id": 1, "actorCellId": 1, "type": "ban", "isAllyAction": True,
+             "isComplete": False, "isInProgress": True, "championId": 24}]))
+        check("бан: чужой бан не закрывает мой — my_ban_done False, фаза бана",
+              d1.is_ban_phase and not d1.my_ban_done,
+              f"{d1.is_ban_phase} {d1.my_ban_done}")
+        e1 = m.render_extra(d1, champs, cfg, "jungle",
+                            {"level": "ok", "detail": ""},
+                            [champs[98]], cache)
+        check("бан: пока мой бан идёт — совет «кого банить» есть",
+              "ban_advice" in e1, str(sorted(e1)))
+        d2 = parse_session(sess([
+            {"id": 0, "actorCellId": 0, "type": "ban", "isAllyAction": True,
+             "isComplete": True, "isInProgress": False, "championId": 10},
+            {"id": 1, "actorCellId": 1, "type": "ban", "isAllyAction": True,
+             "isComplete": True, "isInProgress": False, "championId": 24},
+            {"id": 2, "actorCellId": 2, "type": "ban", "isAllyAction": True,
+             "isComplete": False, "isInProgress": True, "championId": 121}]))
+        check("бан: мой бан завершён — my_ban_done True",
+              d2.my_ban_done, str(d2.my_ban_done))
+        e2 = m.render_extra(d2, champs, cfg, "jungle",
+                            {"level": "ok", "detail": ""},
+                            [champs[98]], cache)
+        check("бан: после своего бана совет и «мои» баны скрыты",
+              "ban_advice" not in e2 and "personal_bans" not in e2,
+              str([k for k in e2 if "ban" in k]))
+        d3 = parse_session(sess([
+            {"id": 1, "actorCellId": 1, "type": "ban", "isAllyAction": True,
+             "isComplete": True, "isInProgress": False, "championId": 24},
+            {"id": 2, "actorCellId": 1, "type": "pick", "isAllyAction": True,
+             "isComplete": False, "isInProgress": True, "championId": 98}]))
+        e3 = m.render_extra(d3, champs, cfg, "jungle",
+                            {"level": "ok", "detail": ""},
+                            [champs[98]], cache)
+        check("пик: блоков банов нет (фаза пика)",
+              not d3.is_ban_phase and "ban_advice" not in e3
+              and "personal_bans" not in e3,
+              f"ban_phase={d3.is_ban_phase} keys={sorted(e3)}")
+    finally:
+        cache.close()
+        if db.is_file():
+            db.unlink()
+
+
+def test_build_for_pick_includes_runes_and_item_games() -> None:
+    """1.3.8: билд пика несёт руны (профиль + мета) и число игр моих предметов."""
+    from draft import main as m
+    from draft.lcu import DraftState
+    from draft.settings import load_config
+
+    cfg = load_config(ensure_test_config("build_runes_cfg.json"))
+    cfg.data.update({"role": "jungle", "auto_role": True,
+                     "pools": {"jungle": ["Shen"]}, "pool": ["Shen"],
+                     "items": {"enabled": True, "show_count": 3,
+                               "show_boots": True}})
+    tmp = Path(tempfile.gettempdir()) / "opencode"
+    db = tmp / "build_runes.db"
+    if db.is_file():
+        db.unlink()
+    cache = Cache(db)
+    try:
+        cache.save_items(98, "jungle", [
+            {"item_id": 2525, "name": "Protoplasm Harness",
+             "win_rate": 56.0, "games": 900}],
+            [{"item_id": 3047, "name": "Plated Steelcaps",
+              "win_rate": 50.0, "games": 800}], "16.24.1")
+        acc = {"region": "ru", "name": "A", "tag": "ru1"}
+        cache.save_account(acc)
+        row = {"championId": 98, "win": False, "role": 2,
+               "items": [3084], "rune_id": 8437,
+               "rune_name": "Grasp of the Undying",
+               "teamA": [{"championId": 98, "role": 2, "teamId": 100}],
+               "teamB": [{"championId": 103, "role": 3, "teamId": 200}]}
+        rows_all = [row] * 3 + [dict(row, rune_id=8465,
+                                     rune_name="Guardian")] * 2
+        rows_all[-1] = dict(rows_all[-1], win=True)
+        cache.save_player_matches(acc, rows_all)
+        cache.save_player_items(98, "jungle", [
+            {"item_id": 3084, "cnt": 5, "games": 5, "wins": 3}])
+        cache.save_player_runes(acc, rows_all)
+        cache.save_rune(98, "jungle", {
+            "rune_id": 8465, "name": "Guardian", "win_rate": 51.0,
+            "pick_rate": 60.0, "games": 1169,
+            "url": "https://opgg-static.akamaized.net/meta/images/lol/"
+                   "16.24.1/perk/8465.png",
+            "extra": {"primary_minor": [{"id": 8446, "name": "Demolish",
+                                         "url": ""}],
+                      "sub_style": {"id": 8200, "name": "Sorcery",
+                                    "url": ""},
+                      "sub_runes": [{"id": 8224,
+                                     "name": "Axiom Arcanist",
+                                     "url": ""}]}},
+            source="opgg")
+        draft = DraftState.from_ids(enemies=[238], my_role="jungle",
+                                    my_champion=98)
+        champs = {98: ch.Champion(cid=98, name="Shen", icon="")}
+        build = m.build_for_pick(draft, cache, cfg, champs)
+        check("билд: руны — мета (Guardian, 51%, малые руны) и мои руны с числом игр",
+              build and build.get("rune")
+              and build["rune"]["rune_id"] == 8465
+              and build["rune"]["win_rate"] == 51.0
+              and build["rune"]["extra"]["primary_minor"][0]["id"] == 8446
+              and [r["rune_id"] for r in build.get("my_runes") or []] ==
+              [8437, 8465]
+              and [r["games"] for r in build["my_runes"]] == [3, 2],
+              str(build and (build.get("rune"), build.get("my_runes"))))
+        check("билд: число моих игр на чемпионе (champ_games) и игры моих предметов",
+              build and build.get("champ_games") == 5
+              and build["personal"] and build["personal"][0]["games"] == 5,
+              str(build and (build.get("champ_games"),
+                             build.get("personal"))))
+        check("билд: у мета-предметов винрейт без поля games",
+              build and all("games" not in i
+                            for i in build.get("items") or []),
+              str(build and build.get("items")))
+    finally:
+        cache.close()
+        if db.is_file():
+            db.unlink()
+
+
+def test_items_block_for_ingame() -> None:
+    """1.3.8: items_block для игровой панели (тот же блок, что в драфте)."""
+    from draft import main as m
+    from draft.settings import load_config
+
+    cfg = load_config(ensure_test_config("ingame_items_cfg.json"))
+    cfg.data.update({"role": "jungle", "auto_role": True,
+                     "pools": {"jungle": ["Shen"]}, "pool": ["Shen"],
+                     "items": {"enabled": True, "show_count": 3,
+                               "show_boots": True}})
+    tmp = Path(tempfile.gettempdir()) / "opencode"
+    db = tmp / "ingame_items.db"
+    if db.is_file():
+        db.unlink()
+    cache = Cache(db)
+    try:
+        cache.save_items(98, "jungle", [
+            {"item_id": 2525, "name": "Protoplasm Harness",
+             "win_rate": 56.0, "games": 900}],
+            [{"item_id": 3047, "name": "Plated Steelcaps",
+              "win_rate": 50.0, "games": 800}], "16.24.1")
+        acc = {"region": "ru", "name": "A", "tag": "ru1"}
+        row = {"championId": 98, "win": True, "role": 2,
+               "items": [3084], "rune_id": 8465, "rune_name": "Guardian",
+               "teamA": [{"championId": 98, "role": 2, "teamId": 100}],
+               "teamB": [{"championId": 103, "role": 3, "teamId": 200}]}
+        cache.save_player_matches(acc, [row] * 4)
+        cache.save_player_runes(acc, [row] * 4)
+        cache.save_player_items(98, "jungle", [
+            {"item_id": 3084, "cnt": 4, "games": 4, "wins": 3}])
+        champs = {98: ch.Champion(cid=98, name="Shen", icon="")}
+        block = m.items_block(cache, cfg, champs, 98, "jungle")
+        check("игра: items_block по чемпиону и роли — мета + мои (4 игры) + линия",
+              block and block["cid"] == 98 and block["role"] == "jungle"
+              and block["items"][0]["item_id"] == 2525
+              and block["personal"][0]["item_id"] == 3084
+              and block["personal"][0]["games"] == 4
+              and block["personal_games"] == 4,
+              str(block and {k: block.get(k) for k in
+                             ("cid", "role", "personal", "personal_games")}))
+        check("игра: без данных items_block пуст",
+              m.items_block(cache, cfg, champs, 999, "jungle") is None)
+        cfg.data["items"]["enabled"] = False
+        check("игра: выключенные предметы — items_block пуст",
+              m.items_block(cache, cfg, champs, 98, "jungle") is None)
+    finally:
+        cache.close()
+        if db.is_file():
+            db.unlink()
+
+
+def test_loading_roster_uses_gameflow_and_last_draft() -> None:
+    """1.3.8: экран загрузки — состав из LCU gameData, иначе из последнего драфта."""
+    from draft import lcu
+    from draft import main as m
+    from draft.lcu import DraftState
+
+    app = object.__new__(m.App)
+    app.champs = {98: ch.Champion(cid=98, name="Shen", icon=""),
+                  103: ch.Champion(cid=103, name="Ahri", icon=""),
+                  254: ch.Champion(cid=254, name="Vi", icon="")}
+    app._last_draft = DraftState.from_ids(allies=[98, 254], enemies=[103])
+    calls = {"summoner": 0}
+    flow = {
+        "phase": "GameStart",
+        "gameData": {
+            "gameId": 42,
+            "teamOne": ["p-me", "p-ally"],
+            "teamTwo": ["p-enemy"],
+            "playerChampionSelections": [
+                {"championId": 98, "puuid": "p-me"},
+                {"championId": 254, "puuid": "p-ally"},
+                {"championId": 103, "puuid": "p-enemy"}],
+        },
+    }
+    names = {"p-ally": {"gameName": "Ally", "tagLine": "777"},
+             "p-enemy": {"gameName": "Enemy", "tagLine": "EUW"}}
+
+    def fake_flow(timeout=2.0):
+        return flow
+
+    def fake_me(timeout=2.0):
+        return {"puuid": "p-me", "gameName": "Me", "tagLine": "RU1"}
+
+    def fake_sum(puuid, timeout=1.5):
+        calls["summoner"] += 1
+        return names.get(puuid)
+
+    orig = (lcu.gameflow_session, lcu.current_summoner, lcu.summoner_by_puuid)
+    lcu.gameflow_session = fake_flow
+    lcu.current_summoner = fake_me
+    lcu.summoner_by_puuid = fake_sum
+    try:
+        state = {}
+        players, me, phase = app._loading_roster(state)
+        check("загрузка: состав из gameData (3 игрока, команды и имена)",
+              phase == "GameStart" and len(players) == 3
+              and [p["team"] for p in players] == ["ally", "ally", "enemy"]
+              and [p["name"] for p in players] == ["Me", "Ally", "Enemy"]
+              and players[1]["riot_id"] == "Ally#777",
+              str([(p["team"], p["name"], p["riot_id"]) for p in players]))
+        check("загрузка: свой чемпион и тег из gameData",
+              players[0]["champion"] == "Shen" and players[0]["tag"] == "RU1",
+              str(players[0]))
+        n1 = calls["summoner"]
+        app._loading_roster(state)
+        check("загрузка: имена по puuid кэшируются между тиками",
+              calls["summoner"] == n1, f"{n1} -> {calls['summoner']}")
+        flow["phase"] = "ChampSelect"
+        p2, _me2, ph2 = app._loading_roster(state)
+        check("загрузка: в драфте/лобби состав загрузки не строится",
+              p2 == [] and ph2 == "ChampSelect", f"{len(p2)} {ph2}")
+        flow["phase"] = "GameStart"
+        flow["gameData"] = {}
+        p3, _me3, ph3 = app._loading_roster(state)
+        check("загрузка: без gameData — запасная доска из последнего драфта",
+              ph3 == "GameStart" and len(p3) == 3
+              and {p["champion"] for p in p3} == {"Shen", "Vi", "Ahri"}
+              and [p["team"] for p in p3].count("ally") == 2,
+              str([(p["team"], p["champion"]) for p in p3]))
+    finally:
+        lcu.gameflow_session, lcu.current_summoner, lcu.summoner_by_puuid = orig
+
+
 # Тесты, создающие окно Tk. Им нужен отдельный процесс: падение Tcl
 # (Tcl_AsyncDelete и подобное) убивает интерпретатор целиком, и из-за этого
 # прогон обрывался, не дойдя до остальных проверок.
 TK_TESTS = {
     "test_overlay_pre_draft_separator_and_long_name",
     "test_overlay_portable_mode_scout",
+    "test_overlay_ingame_scout_items",
     "test_overlay_renders_draft_compact",
     "test_overlay_renders_pre_draft_grid",
     "test_overlay_renders_scout_board",
