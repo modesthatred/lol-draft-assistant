@@ -4279,10 +4279,123 @@ def test_loading_roster_uses_gameflow_and_last_draft() -> None:
         lcu.gameflow_session, lcu.current_summoner, lcu.summoner_by_puuid = orig
 
 
+def test_settings_window_support_pool_and_tabs() -> None:
+    """1.3.8: в настройках пул каждой роли отдельный; вкладки не теряют правки."""
+    import tkinter as tk
+    from draft.settings import load_config
+    from draft.settings_ui import SettingsWindow, NAV_ITEMS
+
+    tmp = Path(tempfile.gettempdir()) / "opencode"
+    tmp.mkdir(exist_ok=True)
+    cfg_path = tmp / "settings_138.json"
+    cfg_path.write_text(json.dumps({
+        "role": "jungle", "role2": "support", "pool_mode": "per_role",
+        "pool": ["Shen", "Vi"],
+        "pools": {"jungle": ["Shen", "Vi"], "support": ["Lux", "Morgana"]},
+    }, ensure_ascii=False), encoding="utf-8")
+    cfg = load_config(str(cfg_path))
+    champs, _ver = ch.load_champions(allow_network=False)
+    if not champs:
+        print("  skip настройки 1.3.8: нет чемпионов")
+        return
+    db = tmp / "settings_138.db"
+    if db.is_file():
+        db.unlink()
+    cache = Cache(db)
+    root = tk.Tk()
+    root.geometry("10x10+0+0")
+    sw = SettingsWindow(root, cfg, cache, champs)
+    try:
+        def cid_of(name):
+            for cid, c in champs.items():
+                if c.name == name:
+                    return cid
+            return 0
+
+        check("настройки 1.3.8: вкладки на месте (Пул и роли, Аккаунты, Интерфейс, Источники и сеть, Клиент)",
+              [k for k, _ in NAV_ITEMS] ==
+              ["pool", "accounts", "ui", "net", "client"]
+              and set(sw._tabs) == {"pool", "accounts", "ui", "net", "client"},
+              str(sorted(sw._tabs)))
+        check("настройки 1.3.8: по умолчанию открыта вкладка «Пул и роли»",
+              sw._active_tab == "pool"
+              and sw._tabs["pool"].winfo_manager() == "pack"
+              and sw._tabs["accounts"].winfo_manager() == "",
+              f"{sw._active_tab} {sw._tabs['pool'].winfo_manager()!r}")
+        sw._show_tab("accounts")
+        check("настройки 1.3.8: переключение вкладки показывает только её",
+              sw._tabs["accounts"].winfo_manager() == "pack"
+              and sw._tabs["pool"].winfo_manager() == "")
+        sw._show_tab("pool")
+        check("настройки 1.3.8: на вкладках ролей видно число мейнов (Лес · 2, Саппорт · 2)",
+              sw._pool_tabs._buttons["jungle"].cget("text") == "Лес · 2"
+              and sw._pool_tabs._buttons["support"].cget("text") ==
+              "Саппорт · 2",
+              str([b.cget("text")
+                   for b in sw._pool_tabs._buttons.values()]))
+        sw.pool_role.set("support")
+        check("настройки 1.3.8: вкладка «Саппорт» показывает свой пул",
+              [sw.champs[c].name for c in sw.selected] ==
+              ["Lux", "Morgana"]
+              and sw.pool_title_lbl.cget("text") == "Пул «Саппорт»"
+              and "2/12" in sw.count_lbl.cget("text"),
+              f"{list(sw.selected.values())} / "
+              f"{sw.pool_title_lbl.cget('text')} / "
+              f"{sw.count_lbl.cget('text')}")
+        sw._add([cid_of("Leona")])
+        check("настройки 1.3.8: добавление в пул саппорта — 3/12 и метка «Саппорт · 3»",
+              [sw.champs[c].name for c in sw.selected] ==
+              ["Lux", "Morgana", "Leona"]
+              and "3/12" in sw.count_lbl.cget("text")
+              and sw._pool_tabs._buttons["support"].cget("text") ==
+              "Саппорт · 3"
+              and sw.chosen_title_lbl.cget("text") == "Выбранные (3)",
+              f"{list(sw.selected.values())} "
+              f"{sw.count_lbl.cget('text')} "
+              f"{sw._pool_tabs._buttons['support'].cget('text')}")
+        sw.pool_role.set("jungle")
+        check("настройки 1.3.8: пул леса отдельный (Shen, Vi)",
+              [sw.champs[c].name for c in sw.selected] == ["Shen", "Vi"]
+              and sw.pool_title_lbl.cget("text") == "Пул «Лес»",
+              str(list(sw.selected.values())))
+        sw._add([cid_of("Lee Sin")])
+        sw.pool_role.set("support")
+        check("настройки 1.3.8: возврат на «Саппорт» — Леона на месте (черновик не сброшен)",
+              [sw.champs[c].name for c in sw.selected] ==
+              ["Lux", "Morgana", "Leona"],
+              str(list(sw.selected.values())))
+        from draft import lcu as _lcu
+        sb = Path(tempfile.mkdtemp(prefix="lolpath_"))
+        orig_dir = _lcu._app_dir
+        _lcu._app_dir = lambda: sb
+        try:
+            sw._save()
+        finally:
+            _lcu._app_dir = orig_dir
+            shutil.rmtree(sb, ignore_errors=True)
+        saved = json.loads(cfg_path.read_text(encoding="utf-8"))
+        check("настройки 1.3.8: сохранились оба пула — лес (Shen, Vi, Lee Sin) и саппорт (Lux, Morgana, Leona)",
+              saved.get("pools", {}).get("jungle") ==
+              ["Shen", "Vi", "Lee Sin"]
+              and saved.get("pools", {}).get("support") ==
+              ["Lux", "Morgana", "Leona"],
+              str(saved.get("pools")))
+    finally:
+        try:
+            sw.top.destroy()
+        except Exception:                              # noqa: BLE001
+            pass
+        root.destroy()
+        cache.close()
+        if db.is_file():
+            db.unlink()
+
+
 # Тесты, создающие окно Tk. Им нужен отдельный процесс: падение Tcl
 # (Tcl_AsyncDelete и подобное) убивает интерпретатор целиком, и из-за этого
 # прогон обрывался, не дойдя до остальных проверок.
 TK_TESTS = {
+    "test_settings_window_support_pool_and_tabs",
     "test_overlay_pre_draft_separator_and_long_name",
     "test_overlay_portable_mode_scout",
     "test_overlay_ingame_scout_items",

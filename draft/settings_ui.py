@@ -1,12 +1,15 @@
-"""Окно настроек: роль, пул мейнов, хоткей, веса, аккаунты, источники.
+"""Окно настроек: роли и пулы, аккаунты, интерфейс, источники и сеть, клиент.
 
 Отдельный Toplevel, потому что оверлей намеренно работает без заголовка
 (overrideredirect) и не должен быть местом для редактирования конфига.
 
-Вёрстка: тело окна прокручиваемое (Canvas + Frame), кнопки «Сохранить» и
-«Отмена» прибиты к низу ВНЕ прокрутки. Жалоба была ровно эта: при маленьком
-окне кнопки уезжали под низ и до них нельзя было добраться. Прокрутка по
-колёсику мыши и по полосе.
+Вёрстка в стиле оверлея: тёмный фон, компактные карточки с тонкой рамкой,
+плоские кнопки-сегменты вместо белых ttk-переключателей. Слева — навигация
+(«Пул и роли», «Аккаунты», «Интерфейс», «Источники и сеть», «Клиент»),
+справа — содержимое выбранной вкладки, внизу закреплены «Отмена» и
+«Сохранить». Пулы по ролям редактируются вкладками с числом мейнов
+(«Лес · 4», «Саппорт · 8»): у каждой роли свой черновик, переключение вкладок
+не теряет несохранённые правки, а сохранение пишет пулы всех ролей сразу.
 """
 from __future__ import annotations
 
@@ -14,15 +17,31 @@ import tkinter as tk
 import threading
 import webbrowser
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog
 
 from . import champions as ch
 from . import ugg
 from .cache import Cache
 from .settings import VALID_ROLES
+from .version import VERSION
 
+# Палитра та же, что у оверлея.
+BG = "#12151c"
+SIDEBAR = "#0d1017"
+PANEL = "#171c27"
+PANEL_2 = "#1f2635"
+FIELD = "#0f131c"
+LINE = "#263041"
+FG = "#e8ecf4"
+MUTED = "#8b95a8"
+ACCENT = "#4a9eff"
+TONE_HIGH = "#3ddc84"
+TONE_MID = "#f0c040"
 TONE_LOW = "#f0603a"
-TONE_OK = "#7fd18a"
+TONE_OK = TONE_HIGH
+TXT_BG = FIELD            # совместимость со старым именем
+
+CONTENT_W = 628           # ширина переносов текста в правой части
 
 ROLE_RU = {
     "top": "Топ",
@@ -32,26 +51,31 @@ ROLE_RU = {
     "support": "Саппорт",
 }
 
-BG = "#12151c"
-FG = "#e8ecf4"
-MUTED = "#8b95a8"
-ACCENT = "#f0c040"
-TXT_BG = "#1b1f2a"
-
 # Пул не обязан быть маленьким: у саппорта легко 10-12 мейнов под разные
 # матчапы. Больше — чуть дольше синк и расчёт, но МЕДЛЕННЕЕ оверлей не станет:
 # кандидаты считаются по одной и той же формуле, просто их больше.
 MAX_POOL = 12
 
+NAV_ITEMS = (
+    ("pool", "Пул и роли"),
+    ("accounts", "Аккаунты"),
+    ("ui", "Интерфейс"),
+    ("net", "Источники и сеть"),
+    ("client", "Клиент"),
+)
+
+# Источники данных: подпись в настройках -> ключ в конфиге.
+SOURCES = [
+    ("op.gg — контрпики, синергии, билды предметов", "opgg"),
+    ("lolalytics — мета-предметы по линии (второе мнение)", "lolalytics"),
+    ("u.gg — личная история (мои предметы и проигрыши)", "ugg"),
+]
+
 
 def attach_entry_menu(entry) -> None:
-    """Правый клик по полю ввода: Копировать / Вставить / Вырезать.
-
-    Windows-Tk не даёт Entry своего контекстного меню, а вставка привычным
-    правым кликом — то, чего пользователь ждёт от любого поля. Ctrl+V при
-    этом продолжает работать.
-    """
-    menu = tk.Menu(entry, tearoff=0, bg=TXT_BG, fg=FG)
+    """Правый клик по полю ввода: Вырезать / Копировать / Вставить."""
+    menu = tk.Menu(entry, tearoff=0, bg=PANEL_2, fg=FG,
+                   activebackground=ACCENT, activeforeground="#0b0f18")
     menu.add_command(label="Вырезать",
                      command=lambda: entry.event_generate("<<Cut>>"))
     menu.add_command(label="Копировать",
@@ -67,12 +91,170 @@ def attach_entry_menu(entry) -> None:
 
     entry.bind("<Button-3>", show)
 
-# Источники данных: подпись в настройках -> ключ в конфиге.
-SOURCES = [
-    ("op.gg — контрпики, синергии, билды предметов", "opgg"),
-    ("lolalytics — мета-предметы по линии (второе мнение)", "lolalytics"),
-    ("u.gg — личная история (мои предметы и проигрыши)", "ugg"),
-]
+
+def _flat_button(parent, text, command, *, kind="ghost", bg=BG,
+                 font=("Segoe UI", 9, "bold"), padx=12, pady=5):
+    """Плоская кнопка в стиле оверлея (Label с реакцией на наведение)."""
+    palette = {
+        "primary": (ACCENT, "#0b0f18", "#6cb5ff"),
+        "ghost": (PANEL_2, FG, "#2b3549"),
+        "green": (PANEL_2, TONE_HIGH, "#2b3549"),
+        "danger": (PANEL_2, TONE_LOW, "#2b3549"),
+    }
+    base_bg, fg, hover = palette.get(kind, palette["ghost"])
+    b = tk.Label(parent, text=text, bg=base_bg, fg=fg, font=font,
+                 padx=padx, pady=pady, cursor="hand2")
+    b._base_bg = base_bg
+    b._base_fg = fg
+
+    def click(_e=None):
+        try:
+            command()
+        except Exception:                              # noqa: BLE001
+            pass
+
+    b.bind("<Button-1>", click)
+    b.bind("<Enter>", lambda e, w=b, h=hover: w.configure(bg=h))
+    b.bind("<Leave>", lambda e, w=b, b0=base_bg: w.configure(bg=b0))
+    return b
+
+
+class Segmented(tk.Frame):
+    """Ряд плоских кнопок-переключателей (radio) одной переменной.
+
+    `text_fn(value)` позволяет показать динамический текст (например,
+    «Саппорт · 8» — число мейнов в пуле роли); `refresh()` перечитывает
+    подписи и подсветку активного пункта.
+    """
+
+    def __init__(self, parent, variable, options, *, bg=BG,
+                 font=("Segoe UI", 9, "bold"), padx=11, pady=4, gap=4,
+                 text_fn=None, command=None):
+        super().__init__(parent, bg=bg)
+        self.var = variable
+        self.bg = bg
+        self.text_fn = text_fn
+        self.command = command
+        self._opts = list(options)
+        self._buttons: dict = {}
+        for value, text in self._opts:
+            b = tk.Label(self, text=text, bg=PANEL_2, fg=FG, font=font,
+                         padx=padx, pady=pady, cursor="hand2")
+            b.pack(side="left", padx=(0, gap))
+            b.bind("<Button-1>", lambda e, v=value: self._pick(v))
+            b.bind("<Enter>", lambda e, v=value: self._hover(v, True))
+            b.bind("<Leave>", lambda e, v=value: self._hover(v, False))
+            self._buttons[value] = b
+        self._trace = variable.trace_add("write", lambda *a: self.refresh())
+        self.refresh()
+
+    def _pick(self, value) -> None:
+        changed = self.var.get() != value
+        if changed:
+            self.var.set(value)
+        if self.command:
+            self.command(value)
+        self.refresh()
+
+    def _hover(self, value, on: bool) -> None:
+        if self.var.get() == value:
+            return
+        b = self._buttons.get(value)
+        if b is not None:
+            b.configure(bg="#2b3549" if on else PANEL_2)
+
+    def refresh(self) -> None:
+        try:
+            cur = self.var.get()
+        except Exception:                              # noqa: BLE001
+            cur = None
+        texts = dict(self._opts)
+        for value, b in self._buttons.items():
+            text = self.text_fn(value) if self.text_fn else texts.get(value)
+            active = (value == cur)
+            b.configure(text=text, bg=ACCENT if active else PANEL_2,
+                        fg="#0b0f18" if active else FG)
+
+
+class FlatCheck(tk.Frame):
+    """Галочка в стиле оверлея: квадратик с «✓» + подпись, кликабельно всё."""
+
+    def __init__(self, parent, text, variable, *, bg=BG,
+                 font=("Segoe UI", 9)):
+        super().__init__(parent, bg=bg)
+        self.var = variable
+        self.box = tk.Frame(self, bg=FIELD, width=15, height=15,
+                            highlightthickness=1,
+                            highlightbackground="#3a465c", cursor="hand2")
+        self.box.pack(side="left")
+        self.box.pack_propagate(False)
+        self.mark = tk.Label(self.box, text="✓", bg=FIELD, fg=FIELD,
+                             font=("Segoe UI", 8, "bold"), cursor="hand2",
+                             pady=0)
+        self.mark.place(relx=0.5, rely=0.5, anchor="center")
+        self.lbl = tk.Label(self, text=text, bg=bg, fg=FG, font=font,
+                            cursor="hand2")
+        self.lbl.pack(side="left", padx=(7, 0))
+        for w in (self.box, self.mark, self.lbl):
+            w.bind("<Button-1>", lambda e: self._toggle())
+        self._trace = variable.trace_add("write", lambda *a: self.refresh())
+        self.refresh()
+
+    def _toggle(self) -> None:
+        self.var.set(not bool(self.var.get()))
+
+    def refresh(self) -> None:
+        on = bool(self.var.get())
+        self.mark.configure(fg=ACCENT if on else FIELD)
+        self.box.configure(highlightbackground=ACCENT if on else "#3a465c")
+        self.lbl.configure(fg=FG if on else MUTED)
+
+
+class RegionPicker(tk.Frame):
+    """Регион аккаунта: плоская кнопка + тёмное меню (без белых ttk)."""
+
+    def __init__(self, parent, values, value: str, labels=None):
+        super().__init__(parent, bg=FIELD, highlightthickness=1,
+                         highlightbackground=LINE, cursor="hand2")
+        self.values = list(values)
+        self.labels = dict(labels or {})
+        self.var = tk.StringVar(value=value if value in self.values
+                                else (self.values[0] if self.values else ""))
+        self.lbl = tk.Label(self, text=self._label(self.var.get()), bg=FIELD,
+                            fg=FG, font=("Segoe UI", 9), width=8, anchor="w",
+                            padx=6, pady=3, cursor="hand2")
+        self.lbl.pack(side="left")
+        self.lbl.bind("<Button-1>", self._open)
+        self._menu = tk.Menu(self, tearoff=0, bg=PANEL_2, fg=FG,
+                             activebackground=ACCENT, activeforeground="#0b0f18",
+                             bd=0)
+        for v in self.values:
+            self._menu.add_command(label=self._label(v),
+                                   command=lambda v=v: self.set(v))
+
+    def _label(self, value: str) -> str:
+        return self.labels.get(value, value)
+
+    def _open(self, _evt=None) -> None:
+        try:
+            self._menu.tk_popup(self.lbl.winfo_rootx(),
+                                self.lbl.winfo_rooty()
+                                + self.lbl.winfo_height())
+        finally:
+            self._menu.grab_release()
+
+    def get(self) -> str:
+        return self.var.get()
+
+    def set(self, value: str) -> None:
+        if value not in self.values:
+            value = self.values[0] if self.values else ""
+        self.var.set(value)
+        self.lbl.configure(text=self._label(value))
+
+    def current(self, idx: int) -> None:
+        if 0 <= idx < len(self.values):
+            self.set(self.values[idx])
 
 
 class SettingsWindow:
@@ -85,301 +267,402 @@ class SettingsWindow:
         self.champs = champs
         self.index = ch.build_index(champs)
         self.on_save = on_save
-        self.selected: dict[int, str] = {}
-        self._current: list[str] = []
-        # строки аккаунтов: [{region, name, tag, status, mark}]
+        self._current: list[int] = []
+        # строки аккаунтов: [{region, name, tag, status, mark, ok, url}]
         self._acc_rows: list[dict] = []
         self._source_vars: dict[str, tk.BooleanVar] = {}
+        self._tabs: dict[str, tk.Frame] = {}
+        self._nav_items: dict[str, tuple] = {}
+        self._active_tab = ""
+        # черновики пулов: {role: {cid: name}} + общий пул
+        self._init_pools_work()
 
         self.top = tk.Toplevel(parent)
         self.top.title("Настройки — LoL Draft Assistant")
         self.top.configure(bg=BG)
         self.top.transient(parent)
         self.top.resizable(True, True)
-        self.top.geometry("820x720")
-        self.top.minsize(560, 420)
+        self.top.minsize(820, 560)
         # Настройки поверх игры и оверлея, иначе окно теряется под клиентом.
         try:
             self.top.attributes("-topmost", True)
-        except Exception:                   # noqa: BLE001
+        except Exception:                              # noqa: BLE001
             pass
         self.top.grab_set()
         try:
             self.top.lift()
-        except Exception:                   # noqa: BLE001
+        except Exception:                              # noqa: BLE001
             pass
 
         self._build_shell()
         self._build()
         self._load()
+        self._fit_window()
 
-    # ---------------- каркас: скролл + зафиксированные кнопки ----------------
+    # ---------------- черновики пулов ----------------
+    def _to_cids(self, names) -> dict[int, str]:
+        out: dict[int, str] = {}
+        for name in names or []:
+            cid = ch.resolve(str(name), self.index)
+            if cid and cid in self.champs and cid not in out:
+                out[cid] = self.champs[cid].name
+        return out
+
+    def _init_pools_work(self) -> None:
+        """Черновики пулов всех ролей + общий пул (для режима «shared»)."""
+        self._pools_work: dict[str, dict[int, str]] = {
+            r: {} for r in VALID_ROLES}
+        if self.config.pool_mode != "shared":
+            raw = self.config.data.get("pools")
+            if isinstance(raw, dict) and any(
+                    r in VALID_ROLES and isinstance(v, list) and v
+                    for r, v in raw.items()):
+                for r in VALID_ROLES:
+                    self._pools_work[r] = self._to_cids(raw.get(r))
+            else:
+                legacy = self.config.data.get("pool") or []
+                self._pools_work[self.config.role] = self._to_cids(legacy)
+        flat = self.config.data.get("pool") or []
+        shared = self._to_cids(flat)
+        if not shared and self.config.pool_mode != "shared":
+            base = self._pools_work.get(self.config.role) or {}
+            shared = dict(base)
+        self._shared_work: dict[int, str] = shared
+
+    @property
+    def selected(self) -> dict[int, str]:
+        """Черновик редактируемого сейчас пула (cid -> имя)."""
+        if self.pool_mode.get() == "shared":
+            return self._shared_work
+        role = self.pool_role.get() or self.config.role
+        if role not in self._pools_work:
+            self._pools_work[role] = {}
+        return self._pools_work[role]
+
+    # ---------------- каркас окна ----------------
     def _build_shell(self) -> None:
-        holder = tk.Frame(self.top, bg=BG)
-        holder.pack(fill="both", expand=True)
+        shell = tk.Frame(self.top, bg=BG)
+        shell.pack(fill="both", expand=True)
 
-        canvas = tk.Canvas(holder, bg=BG, highlightthickness=0, bd=0)
-        vsb = tk.Scrollbar(holder, orient="vertical", command=canvas.yview)
-        canvas.configure(yscrollcommand=vsb.set)
-        vsb.pack(side="right", fill="y")
-        canvas.pack(side="left", fill="both", expand=True)
+        side = tk.Frame(shell, bg=SIDEBAR, width=186)
+        side.pack(side="left", fill="y")
+        side.pack_propagate(False)
+        tk.Label(side, text="LoL Draft Assistant", bg=SIDEBAR, fg=FG,
+                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=16,
+                                                     pady=(18, 0))
+        tk.Label(side, text="НАСТРОЙКИ", bg=SIDEBAR, fg=MUTED,
+                 font=("Segoe UI", 7, "bold")).pack(anchor="w", padx=16,
+                                                    pady=(2, 12))
+        for key, title in NAV_ITEMS:
+            item = tk.Frame(side, bg=SIDEBAR)
+            item.pack(fill="x")
+            bar = tk.Frame(item, bg=SIDEBAR, width=3)
+            bar.pack(side="left", fill="y")
+            lbl = tk.Label(item, text=title, bg=SIDEBAR, fg=MUTED,
+                           font=("Segoe UI", 9, "bold"), anchor="w",
+                           padx=11, pady=8, cursor="hand2")
+            lbl.pack(side="left", fill="x", expand=True)
+            lbl.bind("<Button-1>", lambda e, k=key: self._show_tab(k))
+            lbl.bind("<Enter>", lambda e, k=key: self._nav_hover(k, True))
+            lbl.bind("<Leave>", lambda e, k=key: self._nav_hover(k, False))
+            self._nav_items[key] = (item, bar, lbl)
+        tk.Label(side, text=f"версия {VERSION}", bg=SIDEBAR, fg="#4a5262",
+                 font=("Segoe UI", 8)).pack(side="bottom", anchor="w",
+                                            padx=16, pady=12)
 
-        body = tk.Frame(canvas, bg=BG)
-        win = canvas.create_window((0, 0), window=body, anchor="nw")
-
-        def _sync_scroll(_evt=None):
-            canvas.configure(scrollregion=canvas.bbox("all"))
-
-        def _fit(_evt=None):
-            # содержимое тянем по ширине канвы, иначе секции болтаются
-            canvas.itemconfigure(win, width=_evt.width)
-
-        body.bind("<Configure>", _sync_scroll)
-        canvas.bind("<Configure>", _fit)
-        # колёсико: крутим, только когда окно настроек реально активно
-        def _wheel(evt):
-            try:
-                canvas.yview_scroll(-evt.delta // 120, "units")
-            except tk.TclError:
-                pass
-        canvas.bind("<Enter>", lambda e: canvas.bind_all(
-            "<MouseWheel>", _wheel))
-        canvas.bind("<Leave>", lambda e: canvas.unbind_all("<MouseWheel>"))
-
-        self.body = body
-        self._canvas = canvas
-
-        btns = tk.Frame(self.top, bg=BG)
-        btns.pack(fill="x", padx=14, pady=(0, 12))
-        b_save = tk.Label(btns, text="Сохранить", bg=ACCENT, fg="#12151c",
-                          font=("Segoe UI", 10, "bold"), cursor="hand2",
-                          padx=16, pady=5)
+        main = tk.Frame(shell, bg=BG)
+        main.pack(side="left", fill="both", expand=True)
+        # нижняя панель закреплена; содержимое вкладок — выше неё
+        btns = tk.Frame(main, bg=BG)
+        btns.pack(side="bottom", fill="x", padx=18, pady=(6, 12))
+        tk.Label(btns, text="Изменения применятся после «Сохранить»", bg=BG,
+                 fg=MUTED, font=("Segoe UI", 8)).pack(side="left")
+        b_save = _flat_button(btns, "Сохранить", self._save, kind="primary",
+                              font=("Segoe UI", 10, "bold"), padx=18, pady=6)
         b_save.pack(side="right")
-        b_cancel = tk.Label(btns, text="Отмена", bg=TXT_BG, fg=FG,
-                            cursor="hand2", font=("Segoe UI", 10), padx=16,
-                            pady=5)
+        b_cancel = _flat_button(btns, "Отмена", self.top.destroy,
+                                kind="ghost", font=("Segoe UI", 10),
+                                padx=16, pady=6)
         b_cancel.pack(side="right", padx=(0, 8))
-        b_save.bind("<Button-1>", lambda e: self._save())
-        b_cancel.bind("<Button-1>", lambda e: self.top.destroy())
+        self.content = tk.Frame(main, bg=BG)
+        self.content.pack(side="top", fill="both", expand=True,
+                          padx=(18, 18), pady=(14, 0))
 
-    def _w(self) -> int:
-        """Ширина тела для wraplength — чтобы переносы not зависели от окна."""
-        return max(360, self.body.winfo_width() or 700)
+    def _fit_window(self) -> None:
+        """Подогнать высоту окна под самую высокую вкладку и отцентровать."""
+        try:
+            self.top.update_idletasks()
+            need_h = 0
+            for key in self._tabs:
+                self._show_tab(key)
+                self.top.update_idletasks()
+                need_h = max(need_h, self._tabs[key].winfo_reqheight())
+            self._show_tab("pool")
+            self.top.update_idletasks()
+            w = 900
+            h = max(600, min(820, need_h + 96))
+            sw, sh = self.top.winfo_screenwidth(), self.top.winfo_screenheight()
+            x = max(20, (sw - w) // 2)
+            y = max(20, (sh - h) // 2 - 20)
+            self.top.geometry(f"{w}x{h}+{x}+{y}")
+        except Exception:                              # noqa: BLE001
+            self.top.geometry("900x660")
 
-    # ---------------- построение ----------------
+    def _show_tab(self, key: str) -> None:
+        if key not in self._tabs:
+            return
+        self._active_tab = key
+        for k, fr in self._tabs.items():
+            if k == key:
+                fr.pack(fill="both", expand=True)
+            else:
+                fr.pack_forget()
+        for k, (item, bar, lbl) in self._nav_items.items():
+            active = (k == key)
+            bg = PANEL if active else SIDEBAR
+            item.configure(bg=bg)
+            bar.configure(bg=ACCENT if active else SIDEBAR)
+            lbl.configure(bg=bg, fg=FG if active else MUTED)
+
+    def _nav_hover(self, key: str, on: bool) -> None:
+        if key == self._active_tab:
+            return
+        item, bar, lbl = self._nav_items.get(key, (None, None, None))
+        if lbl is not None:
+            lbl.configure(fg=FG if on else MUTED)
+
+    # ---------------- мелкие элементы ----------------
+    @staticmethod
+    def _head(parent, text: str, *, top: int = 0, bg=BG):
+        lbl = tk.Label(parent, text=text, bg=bg, fg=FG,
+                       font=("Segoe UI", 10, "bold"))
+        lbl.pack(anchor="w", pady=(top, 0))
+        return lbl
+
+    @staticmethod
+    def _hint(parent, text: str, *, bg=BG, top: int = 2, wrap: int = CONTENT_W):
+        lbl = tk.Label(parent, text=text, bg=bg, fg=MUTED,
+                       font=("Segoe UI", 8), justify="left", anchor="w",
+                       wraplength=wrap)
+        lbl.pack(anchor="w", fill="x", pady=(top, 0))
+        return lbl
+
+    @staticmethod
+    def _card(parent, *, top: int = 8):
+        card = tk.Frame(parent, bg=PANEL, highlightbackground=LINE,
+                        highlightthickness=1)
+        card.pack(fill="x", pady=(top, 0))
+        inner = tk.Frame(card, bg=PANEL)
+        inner.pack(fill="x", padx=12, pady=10)
+        return inner
+
+    def _mk_entry(self, parent, textvariable=None, *, width=None,
+                  font=("Segoe UI", 9), **pack_kw):
+        kw = dict(bg=FIELD, fg=FG, insertbackground=FG, font=font,
+                  relief="flat", highlightthickness=1,
+                  highlightbackground=LINE, highlightcolor=ACCENT)
+        if textvariable is not None:
+            kw["textvariable"] = textvariable
+        if width is not None:
+            kw["width"] = width
+        e = tk.Entry(parent, **kw)
+        attach_entry_menu(e)
+        if pack_kw:
+            e.pack(**pack_kw)
+        return e
+
+    # ---------------- построение вкладок ----------------
     def _build(self) -> None:
-        pad = {"padx": 14, "pady": 6}
+        self._tabs["pool"] = tk.Frame(self.content, bg=BG)
+        self._tab_pool(self._tabs["pool"])
+        self._tabs["accounts"] = tk.Frame(self.content, bg=BG)
+        self._tab_accounts(self._tabs["accounts"])
+        self._tabs["ui"] = tk.Frame(self.content, bg=BG)
+        self._tab_ui(self._tabs["ui"])
+        self._tabs["net"] = tk.Frame(self.content, bg=BG)
+        self._tab_network(self._tabs["net"])
+        self._tabs["client"] = tk.Frame(self.content, bg=BG)
+        self._tab_client(self._tabs["client"])
+        self._show_tab("pool")
 
-        tk.Label(self.body, text="Основная роль", bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", **pad)
-        self.role = tk.StringVar()
-        row = tk.Frame(self.body, bg=BG)
-        row.pack(fill="x", padx=14)
-        for r in VALID_ROLES:
-            ttk.Radiobutton(row, text=ROLE_RU[r], value=r,
-                            variable=self.role).pack(side="left", padx=(0, 8))
+    # ---- вкладка «Пул и роли» ----
+    def _tab_pool(self, parent) -> None:
+        self._head(parent, "Основная роль")
+        self.role = tk.StringVar(value=self.config.role)
+        Segmented(parent, self.role,
+                  [(r, ROLE_RU[r]) for r in VALID_ROLES]).pack(
+                      anchor="w", pady=(4, 0))
+        self._hint(parent, "по ней считаем, если клиент ещё не сказал твою "
+                           "позицию в драфте")
 
-        tk.Label(self.body, text="Дополнительная роль (автофилл)",
-                 bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", **pad)
-        self.role2 = tk.StringVar()
-        r2row = tk.Frame(self.body, bg=BG)
-        r2row.pack(fill="x", padx=14)
-        ttk.Radiobutton(r2row, text="нет", value="",
-                        variable=self.role2).pack(side="left", padx=(0, 8))
-        for r in VALID_ROLES:
-            ttk.Radiobutton(r2row, text=ROLE_RU[r], value=r,
-                            variable=self.role2).pack(side="left",
-                                                      padx=(0, 8))
-        tk.Label(self.body,
-                 text="заполняют тебя на вторую роль (например, саппорт) — "
-                      "считаем по её пулу",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=self._w(),
-                 justify="left").pack(anchor="w", padx=14)
+        self._head(parent, "Доп. роль (автофилл)", top=10)
+        self.role2 = tk.StringVar(value=self.config.role2)
+        Segmented(parent, self.role2,
+                  [("", "нет")] + [(r, ROLE_RU[r]) for r in VALID_ROLES]
+                  ).pack(anchor="w", pady=(4, 0))
+        self._hint(parent, "если тебя поставили на вторую роль (например, "
+                           "саппорт) — считаем по её пулу")
 
-        tk.Label(self.body, text="Пул", bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", **pad)
-        self.pool_mode = tk.StringVar(value="per_role")
-        mrow = tk.Frame(self.body, bg=BG)
-        mrow.pack(fill="x", padx=14)
-        ttk.Radiobutton(mrow, text="общий для всех ролей", value="shared",
-                        variable=self.pool_mode).pack(side="left",
-                                                      padx=(0, 12))
-        ttk.Radiobutton(mrow, text="по ролям", value="per_role",
-                        variable=self.pool_mode).pack(side="left")
-        self.pool_mode.trace_add("write", lambda *a: self._on_pool_mode())
+        card = self._card(parent, top=12)
+        hdr = tk.Frame(card, bg=PANEL)
+        hdr.pack(fill="x")
+        tk.Label(hdr, text="Пулы мейнов", bg=PANEL, fg=FG,
+                 font=("Segoe UI", 10, "bold")).pack(side="left")
+        self.pool_mode = tk.StringVar(value=self.config.pool_mode)
+        Segmented(hdr, self.pool_mode,
+                  [("per_role", "по ролям"), ("shared", "общий для всех")],
+                  bg=PANEL, padx=8, pady=3, font=("Segoe UI", 8, "bold"),
+                  command=lambda v: self._on_pool_mode()).pack(side="right")
 
-        # «Пул какой роли редактируем» — виден только в режиме «по ролям»
-        self.pool_section = tk.Frame(self.body, bg=BG)
-        self.pool_section.pack(fill="x")
-        tk.Label(self.pool_section, text="Пул какой роли редактируем",
-                 bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", **pad)
-        self.pool_role = tk.StringVar()
-        prow = tk.Frame(self.pool_section, bg=BG)
-        prow.pack(fill="x", padx=14)
-        for r in VALID_ROLES:
-            ttk.Radiobutton(prow, text=ROLE_RU[r], value=r,
-                            variable=self.pool_role).pack(side="left",
-                                                          padx=(0, 8))
+        # сюда кладём либо вкладки ролей (per_role), либо пояснение shared
+        self._pool_mode_box = tk.Frame(card, bg=PANEL)
+        self._pool_mode_box.pack(fill="x", pady=(6, 0))
+        self.pool_section = tk.Frame(self._pool_mode_box, bg=PANEL)
+        self._hint(self.pool_section,
+                   "У каждой роли свой набор мейнов: выбери роль и добавь её "
+                   "чемпионов — саппорт не смешается с лесом.", bg=PANEL)
+        self.pool_role = tk.StringVar(value=self.config.role)
+        self._pool_tabs = Segmented(
+            self.pool_section, self.pool_role,
+            [(r, ROLE_RU[r]) for r in VALID_ROLES],
+            bg=PANEL, padx=10, pady=4,
+            text_fn=lambda r: f"{ROLE_RU[r]} · "
+                              f"{len(self._pools_work.get(r, {})) or '—'}")
+        self._pool_tabs.pack(anchor="w", pady=(6, 0))
         self.pool_role.trace_add("write", lambda *a: self._load_pool())
-        tk.Label(self.pool_section,
-                 text="леснику не подмешается Люкс: у каждой роли свой набор "
-                      "мейнов и свой матчап",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 8), wraplength=self._w(),
-                 justify="left").pack(anchor="w", padx=14)
+        self._shared_hint = self._hint(
+            self._pool_mode_box,
+            "Один и тот же набор мейнов на всех позициях — роль не важна.",
+            bg=PANEL, top=2)
 
-        self._main_label = tk.Label(self.body,
-                                    text=f"Твои мейны (до {MAX_POOL})",
-                                    bg=BG, fg=FG,
-                                    font=("Segoe UI", 10, "bold"))
-        self._main_label.pack(anchor="w", **pad)
-        tk.Label(self.body,
-                 text=f"выбрано {len(self.selected)}/{MAX_POOL} — "
-                      f"порядок не важен",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w",
-                                                             padx=14)
+        row = tk.Frame(card, bg=PANEL)
+        row.pack(fill="x", pady=(10, 0))
+        self.pool_title_lbl = tk.Label(row, text="", bg=PANEL, fg=ACCENT,
+                                       font=("Segoe UI", 9, "bold"))
+        self.pool_title_lbl.pack(side="left")
+        self.count_lbl = tk.Label(row, text="", bg=PANEL, fg=MUTED,
+                                  font=("Segoe UI", 8, "bold"))
+        self.count_lbl.pack(side="right")
 
+        ed = tk.Frame(card, bg=PANEL)
+        ed.pack(fill="x", pady=(6, 0))
+        left = tk.Frame(ed, bg=PANEL)
+        left.pack(side="left", fill="both", expand=True)
         self.search = tk.StringVar()
-        self.search.trace_add("write", lambda *a: self._filter())
-        ent = tk.Entry(self.body, textvariable=self.search, bg=TXT_BG, fg=FG,
-                       insertbackground=FG, font=("Segoe UI", 10),
-                       relief="flat")
-        attach_entry_menu(ent)
-        ent.pack(fill="x", padx=14, pady=(4, 6))
-
-        mid = tk.Frame(self.body, bg=BG)
-        mid.pack(fill="both", expand=True, padx=14)
-
-        self.listbox = tk.Listbox(mid, bg=TXT_BG, fg=FG, width=42, height=14,
-                                  selectmode="extended", relief="flat",
-                                  font=("Segoe UI", 10),
-                                  highlightthickness=1,
-                                  highlightbackground="#2a3040",
-                                  exportselection=False)
-        self.listbox.pack(side="left", fill="both", expand=True)
+        self._search_trace = self.search.trace_add(
+            "write", lambda *a: self._filter())
+        ent = self._mk_entry(left, self.search)
+        ent.pack_configure(fill="x", ipady=4)
+        tk.Label(left, text="поиск по имени", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 7)).pack(anchor="w", pady=(2, 0))
+        self.listbox = tk.Listbox(
+            left, bg=FIELD, fg=FG, height=12, selectmode="extended",
+            relief="flat", font=("Segoe UI", 9), highlightthickness=1,
+            highlightbackground=LINE, highlightcolor=ACCENT,
+            selectbackground=ACCENT, selectforeground="#0b0f18",
+            activestyle="none", exportselection=False, bd=0)
+        self.listbox.pack(fill="both", expand=True, pady=(4, 0))
         self.listbox.bind("<<ListboxSelect>>", self._on_select)
+        self.listbox.bind("<Double-Button-1>",
+                          lambda e: self._add(self._selection()))
 
-        side = tk.Frame(mid, bg=BG)
-        side.pack(side="left", fill="y", padx=(8, 0))
-        self.btn_add = tk.Label(side, text="Добавить →", bg=TXT_BG, fg=FG,
-                                font=("Segoe UI", 9), cursor="hand2", padx=8,
-                                pady=3)
-        self.btn_add.pack(fill="x")
-        self.btn_add.bind("<Button-1>", lambda e: self._add(self._selection()))
-        self.btn_rm = tk.Label(side, text="← Убрать", bg=TXT_BG, fg=FG,
-                               font=("Segoe UI", 9), cursor="hand2", padx=8,
-                               pady=3)
-        self.btn_rm.pack(fill="x", pady=4)
-        self.btn_rm.bind("<Button-1>", lambda e: self._remove())
+        mid = tk.Frame(ed, bg=PANEL)
+        mid.pack(side="left", fill="y", padx=8)
+        self.btn_add = _flat_button(mid, "+ добавить",
+                                    lambda: self._add(self._selection()),
+                                    bg=PANEL, padx=8, pady=5,
+                                    font=("Segoe UI", 8, "bold"))
+        self.btn_add.pack(pady=(46, 4))
+        self.btn_rm = _flat_button(mid, "− убрать", self._remove, bg=PANEL,
+                                   padx=8, pady=5,
+                                   font=("Segoe UI", 8, "bold"))
+        self.btn_rm.pack()
 
-        tk.Label(self.body, text="Выбранные мейны", bg=BG, fg=FG,
-                 font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=14,
-                                                   pady=(10, 0))
-        chosen_wrap = tk.Frame(self.body, bg=BG)
-        chosen_wrap.pack(fill="x", padx=14)
-        self.chosen = tk.Listbox(chosen_wrap, bg=TXT_BG, fg=ACCENT,
-                                 height=8, relief="flat",
-                                 font=("Segoe UI", 10),
-                                 highlightthickness=1,
-                                 highlightbackground="#2a3040",
-                                 exportselection=False)
-        self.chosen.pack(side="left", fill="x", expand=True)
-        sb = tk.Scrollbar(chosen_wrap, command=self.chosen.yview)
-        sb.pack(side="right", fill="y")
-        self.chosen.configure(yscrollcommand=sb.set)
+        right = tk.Frame(ed, bg=PANEL, width=214)
+        right.pack(side="left", fill="both")
+        right.pack_propagate(False)
+        self.chosen_title_lbl = tk.Label(
+            right, text="Выбранные", bg=PANEL, fg=FG, anchor="w",
+            font=("Segoe UI", 7, "bold"))
+        self.chosen_title_lbl.pack(fill="x", pady=(0, 4))
+        self.chosen = tk.Listbox(
+            right, bg=FIELD, fg=TONE_HIGH, height=12, relief="flat",
+            font=("Segoe UI", 9), highlightthickness=1,
+            highlightbackground=LINE, selectbackground=ACCENT,
+            selectforeground="#0b0f18", activestyle="none",
+            exportselection=False, bd=0)
+        self.chosen.pack(fill="both", expand=True)
+        self.chosen.bind("<Double-Button-1>", self._remove_chosen_at)
+        self.chosen.bind("<Delete>", lambda e: self._remove_chosen_sel())
+        self.chosen.bind("<BackSpace>", lambda e: self._remove_chosen_sel())
+        self._hint(card, "Двойной клик по чемпиону добавляет или убирает его. "
+                         "Порядок не важен, до 12 мейнов на роль.",
+                   bg=PANEL, top=8)
 
-        self._build_accounts()
-        self._build_hotkey()
-        self._build_client_section()
-        self._build_items_section()
-        self._build_sources()
-        self._build_proxy()
-
-    # ---------------- аккаунты игрока ----------------
-    def _build_accounts(self) -> None:
-        """До трёх аккаунтов: мейн + смурфы на других серверах.
-
-        Их матчи складываются в персональные советы (мои предметы, мои
-        проигрыши). Ник+тег+сервер проверяются кнопкой ✓ — профиль должен
-        существовать, иначе данные будут пустыми. Клик по нику открывает
-        профиль в браузере по умолчанию.
-        """
-        tk.Label(self.body, text="Мои аккаунты (до 3)", bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14,
-                                                     pady=(12, 0))
-        tk.Label(self.body,
-                 text="личная история: мои предметы по чемпиону и с кем я "
-                      "сам проигрываю. Несколько аккаунтов складываются "
-                      "вместе (мейн + смурф)",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 8),
-                 wraplength=self._w(), justify="left").pack(anchor="w",
-                                                            padx=14)
-
-        box = tk.Frame(self.body, bg=BG)
-        box.pack(fill="x", padx=14, pady=(4, 0))
-
-        head = tk.Frame(box, bg=BG)
-        head.pack(fill="x")
-        for txt, w in (("сервер", 10), ("ник", 22), ("тег", 8),
-                       ("", 18)):
-            tk.Label(head, text=txt, bg=BG, fg=MUTED,
-                     font=("Segoe UI", 8), width=w).pack(side="left")
-        tk.Label(head, text="статус", bg=BG, fg=MUTED,
-                 font=("Segoe UI", 8)).pack(side="left", padx=(6, 0))
-
-        saved = {f"{a['region']}|{a['name'].lower()}|{a['tag'].lower()}"
-                 for a in self.config.accounts}
-        for _ in range(3):
-            entry = tk.Frame(box, bg=BG)
-            entry.pack(fill="x", pady=2)
-            region = ttk.Combobox(entry, width=10, state="readonly",
-                                  font=("Segoe UI", 9))
-            region["values"] = [reg for reg, _ in ugg.REGIONS]
-            region.current(0)
-            region.pack(side="left")
-            name = tk.Entry(entry, width=22, bg=TXT_BG, fg=FG,
-                            insertbackground=FG, font=("Segoe UI", 9),
-                            relief="flat")
-            attach_entry_menu(name)
-            name.pack(side="left", padx=(4, 4))
-            tag = tk.Entry(entry, width=8, bg=TXT_BG, fg=FG,
-                           insertbackground=FG, font=("Segoe UI", 9),
-                           relief="flat")
-            attach_entry_menu(tag)
-            tag.pack(side="left")
-            chk = tk.Label(entry, text="✓", bg=TXT_BG, fg=MUTED,
-                           cursor="hand2", font=("Segoe UI", 10, "bold"),
-                           padx=8, pady=1)
-            chk.pack(side="left", padx=(8, 0))
+    # ---- вкладка «Аккаунты» ----
+    def _tab_accounts(self, parent) -> None:
+        self._head(parent, "Мои аккаунты (до 3)")
+        self._hint(parent, "Личная история: мои предметы по чемпиону, руны и "
+                           "с кем я сам проигрываю. Несколько аккаунтов "
+                           "складываются вместе (мейн + смурфы). Клик по "
+                           "статусу открывает профиль в браузере.")
+        card = self._card(parent, top=12)
+        grid = tk.Frame(card, bg=PANEL)
+        grid.pack(fill="x")
+        for ci, htxt in enumerate(("регион", "ник", "тег", "", "статус")):
+            tk.Label(grid, text=htxt, bg=PANEL, fg=MUTED,
+                     font=("Segoe UI", 7, "bold")).grid(
+                         row=0, column=ci, sticky="w", padx=(0, 8),
+                         pady=(0, 4))
+        region_pairs = list(ugg.REGIONS)
+        regs = [reg for reg, _ in region_pairs]
+        reg_labels = {}
+        for code, desc in region_pairs:
+            if "(" in str(desc) and str(desc).endswith(")"):
+                reg_labels[code] = str(desc).rsplit("(", 1)[-1][:-1]
+            else:
+                reg_labels[code] = code.upper()
+        for ri in range(3):
+            rw = ri + 1
+            region = RegionPicker(grid, regs, regs[0], labels=reg_labels)
+            region.grid(row=rw, column=0, sticky="w", padx=(0, 8), pady=3)
+            name = self._mk_entry(grid, width=24)
+            name.grid(row=rw, column=1, sticky="w", padx=(0, 8), pady=3,
+                      ipady=3)
+            tag = self._mk_entry(grid, width=10)
+            tag.grid(row=rw, column=2, sticky="w", padx=(0, 8), pady=3,
+                     ipady=3)
+            chk = tk.Label(grid, text="✓ проверить", bg=PANEL_2, fg=ACCENT,
+                           cursor="hand2", font=("Segoe UI", 8, "bold"),
+                           padx=8, pady=3)
+            chk.grid(row=rw, column=3, sticky="w", padx=(0, 8), pady=3)
+            status = tk.Label(grid, text="не проверен", bg=PANEL, fg=MUTED,
+                              font=("Segoe UI", 8), cursor="hand2",
+                              anchor="w")
+            status.grid(row=rw, column=4, sticky="w", pady=3)
             chk.bind("<Button-1>", lambda e, r=region, n=name, t=tag,
                                           c=chk: self._check_account(r, n, t,
                                                                      c))
-            status = tk.Label(entry, text="не проверен", bg=BG, fg=MUTED,
-                              font=("Segoe UI", 8), cursor="hand2")
-            status.pack(side="left", padx=(6, 0))
-            # клик по нику открывает профиль в браузере
             status.bind("<Button-1>", lambda e, r=region, n=name,
-                                            t=tag: self._open_profile(r, n, t))
+                                             t=tag: self._open_profile(r, n, t))
             name.bind("<Return>", lambda e, r=region, n=name, t=tag,
                                        c=chk: self._check_account(r, n, t, c))
             self._acc_rows.append({"region": region, "name": name,
                                    "tag": tag, "status": status,
-                                   "mark": chk, "ok": False,
-                                   "url": ""})
-
-        # заполняем уже сохранёнными
+                                   "mark": chk, "ok": False, "url": ""})
         for acc, row in zip(self.config.accounts, self._acc_rows):
-            regs = [r for r, _ in ugg.REGIONS]
             if acc["region"] in regs:
                 row["region"].current(regs.index(acc["region"]))
             row["name"].insert(0, acc["name"])
             row["tag"].insert(0, acc["tag"])
             row["ok"] = True
             row["status"].configure(text="сохранён", fg=MUTED)
+        self._hint(card, "«✓ проверить» ищет профиль на u.gg и проверяет "
+                         "ник+тег; статус «сохранён» — аккаунт уже в конфиге.",
+                   bg=PANEL, top=10)
 
     def _check_account(self, region_w, name_w, tag_w, mark) -> None:
-        """Проверка «профиль существует» (в фоне, чтобы UI не стал)."""
+        """Проверка «профиль существует» (в фоне, чтобы UI не встал)."""
         region = region_w.get().strip()
         name = name_w.get().strip()
         tag = tag_w.get().strip()
@@ -403,7 +686,7 @@ class SettingsWindow:
             wr = ""
             if prof.get("wins") is not None and prof.get("losses") is not None:
                 wr = f" · {prof['wins']}/{prof['losses']}"
-            lbl.configure(text=f"✓ профиль найден"
+            lbl.configure(text="✓ профиль найден"
                                + (f" · {tier}" if tier else "") + wr,
                           fg=TONE_OK)
             for row in self._acc_rows:
@@ -426,60 +709,92 @@ class SettingsWindow:
                 return row["status"]
         return tk.Label()
 
-    # ---------------- источники ----------------
-    def _build_sources(self) -> None:
-        tk.Label(self.body, text="Источники данных", bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14,
-                                                     pady=(12, 0))
-        tk.Label(self.body,
-                 text="чем меньше источников, тем быстрее синк; лишнее "
-                      "выключается галочкой",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 8),
-                 wraplength=self._w(), justify="left").pack(anchor="w",
-                                                            padx=14)
+    # ---- вкладка «Интерфейс» ----
+    def _tab_ui(self, parent) -> None:
+        self._head(parent, "Хоткей")
+        self.hotkey = tk.StringVar(value=self.config.hotkey)
+        self._mk_entry(parent, self.hotkey, width=12,
+                       font=("Consolas", 11)).pack(anchor="w", pady=(4, 0),
+                                                   ipady=4)
+        self._hint(parent, "например F8, F9, Ctrl+F8 — смена применяется "
+                           "сразу после сохранения")
+
+        self._head(parent, "Прозрачность окна", top=12)
+        self.opacity = tk.DoubleVar(
+            value=float(self.config.window.get("opacity", 0.94)))
+        orow = tk.Frame(parent, bg=BG)
+        orow.pack(fill="x", pady=(4, 0))
+        scale = tk.Scale(
+            orow, from_=0.5, to=1.0, resolution=0.02, orient="horizontal",
+            variable=self.opacity, bg=BG, fg=FG, troughcolor=PANEL_2,
+            activebackground=ACCENT, highlightthickness=0, bd=0,
+            sliderrelief="flat", showvalue=False, length=320)
+        scale.pack(side="left")
+        self.opacity_lbl = tk.Label(orow, text="", bg=BG, fg=ACCENT,
+                                    font=("Segoe UI", 9, "bold"), width=5)
+        self.opacity_lbl.pack(side="left", padx=(10, 0))
+        self.opacity.trace_add(
+            "write", lambda *a: self._update_opacity_label())
+
+        self._head(parent, "Предметы", top=12)
+        items = self.config.items
+        self.item_enabled = tk.BooleanVar(
+            value=bool(items.get("enabled", True)))
+        self.item_boots = tk.BooleanVar(
+            value=bool(items.get("show_boots", True)))
+        self.item_count = tk.IntVar(
+            value=int(items.get("show_count", 3) or 3))
+        FlatCheck(parent, "показывать блок предметов", self.item_enabled
+                  ).pack(anchor="w", pady=(6, 2))
+        FlatCheck(parent, "показывать обувь", self.item_boots
+                  ).pack(anchor="w", pady=(0, 6))
+        crow = tk.Frame(parent, bg=BG)
+        crow.pack(anchor="w")
+        tk.Label(crow, text="сколько предметов:", bg=BG, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(side="left")
+        Segmented(crow, self.item_count, [(2, "2"), (3, "3")],
+                  padx=10, pady=3).pack(side="left", padx=(8, 0))
+        self._hint(parent, "мета OP.GG + твоя личная история + линия "
+                           "lolalytics. У «моих» предметов под процентом "
+                           "мелко число моих игр.", top=8)
+
+    def _update_opacity_label(self) -> None:
+        try:
+            self.opacity_lbl.configure(
+                text=f"{round(float(self.opacity.get()) * 100)}%")
+        except Exception:                              # noqa: BLE001
+            pass
+
+    # ---- вкладка «Источники и сеть» ----
+    def _tab_network(self, parent) -> None:
+        self._head(parent, "Источники данных")
+        self._hint(parent, "Чем меньше источников, тем быстрее синк; лишнее "
+                           "выключается галочкой.")
+        card = self._card(parent, top=8)
         for text, key in SOURCES:
             var = tk.BooleanVar(value=self.config.source_on(key))
             self._source_vars[key] = var
-            ttk.Checkbutton(self.body, text=text, variable=var).pack(
-                anchor="w", padx=18)
+            FlatCheck(card, text, var).pack(anchor="w", pady=3)
 
-    # ---------------- прокси/VPN ----------------
-    def _build_proxy(self) -> None:
-        tk.Label(self.body, text="Прокси / VPN", bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14,
-                                                     pady=(12, 0))
-        tk.Label(self.body,
-                 text="часть сайтов открывается только через VPN. Формат: "
-                      "http://127.0.0.1:10808 (порт бывает 10809). "
-                      "Пусто = прямое соединение.",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 8),
-                 wraplength=self._w(), justify="left").pack(anchor="w",
-                                                            padx=14)
+        self._head(parent, "Прокси / VPN", top=12)
+        self._hint(parent, "Часть сайтов открывается только через VPN. "
+                           "Формат: http://127.0.0.1:10808 (порт бывает "
+                           "10809). Пусто = прямое соединение.")
         self.proxy = tk.StringVar(value=self.config.proxy)
-        row = tk.Frame(self.body, bg=BG)
-        row.pack(fill="x", padx=14, pady=(2, 0))
-        proxy_e = tk.Entry(row, textvariable=self.proxy, bg=TXT_BG, fg=FG,
-                           insertbackground=FG, font=("Consolas", 9),
-                           relief="flat")
-        attach_entry_menu(proxy_e)
-        proxy_e.pack(side="left", fill="x", expand=True)
-        btn = tk.Label(row, text="Проверить", bg=TXT_BG, fg=FG, cursor="hand2",
-                       font=("Segoe UI", 9), padx=8, pady=2)
-        btn.pack(side="left", padx=(6, 0))
-        btn.bind("<Button-1>", lambda e: self._check_sources())
-
-        self.proxy_lbl = tk.Label(self.body, text="", bg=BG, fg=MUTED,
+        row = tk.Frame(parent, bg=BG)
+        row.pack(fill="x", pady=(6, 0))
+        proxy_e = self._mk_entry(row, self.proxy, font=("Consolas", 9))
+        proxy_e.pack(side="left", fill="x", expand=True, ipady=4)
+        btn = _flat_button(row, "Проверить", self._check_sources,
+                           kind="ghost", padx=10, pady=4)
+        btn.pack(side="left", padx=(8, 0))
+        self.proxy_lbl = tk.Label(parent, text="", bg=BG, fg=MUTED,
                                   font=("Segoe UI", 8), anchor="w",
-                                  justify="left", wraplength=self._w())
-        self.proxy_lbl.pack(fill="x", padx=14)
+                                  justify="left", wraplength=CONTENT_W)
+        self.proxy_lbl.pack(fill="x", pady=(6, 0))
 
     def _check_sources(self) -> None:
-        """Проверяем доступность источников напрямую и через прокси.
-
-        Показываем матрицу: какой сайт работает без VPN, какой — только
-        через него (чтобы предложить включить), чтобы пользователь не
-        выяснял это методом проб.
-        """
+        """Проверяем доступность источников напрямую и через прокси."""
         from . import net
 
         self.proxy_lbl.configure(text="проверяю источники…", fg=MUTED)
@@ -511,7 +826,7 @@ class SettingsWindow:
             net.set_proxy(proxy_addr)
             net.get_html(url, timeout=8, retries=0)
             return True
-        except Exception:                             # noqa: BLE001
+        except Exception:                              # noqa: BLE001
             return False
         finally:
             net.set_proxy(old)
@@ -537,94 +852,23 @@ class SettingsWindow:
             fg=MUTED if all(d or v for d, v in results.values())
             else TONE_LOW)
 
-    # ---------------- хоткей / предметы / клиент ----------------
-    def _build_hotkey(self) -> None:
-        tk.Label(self.body, text="Хоткей", bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14,
-                                                     pady=(12, 0))
-        self.hotkey = tk.StringVar()
-        hk = tk.Entry(self.body, textvariable=self.hotkey, bg=TXT_BG, fg=FG,
-                      insertbackground=FG, font=("Consolas", 11), width=10,
-                      relief="flat")
-        attach_entry_menu(hk)
-        hk.pack(anchor="w", padx=14, pady=(2, 4))
-        tk.Label(self.body, text="например F8, F9, Ctrl+F8", bg=BG, fg=MUTED,
-                 font=("Segoe UI", 8)).pack(anchor="w", padx=14)
-
-    def _build_items_section(self) -> None:
-        """Блок предметов: показывать ли и сколько.
-
-        Порядок покупки берётся из OP.GG по патчу, поэтому блок появляется
-        сразу после пика, а не в конце драфта.
-        """
-        tk.Label(self.body, text="Предметы", bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14,
-                                                     pady=(12, 0))
-        items = self.config.items
-        self.item_enabled = tk.BooleanVar(
-            value=bool(items.get("enabled", True)))
-        self.item_boots = tk.BooleanVar(
-            value=bool(items.get("show_boots", True)))
-        self.item_count = tk.IntVar(
-            value=int(items.get("show_count", 3) or 3))
-
-        def cb(text, var):
-            return ttk.Checkbutton(self.body, text=text, variable=var).pack(
-                anchor="w", padx=14)
-
-        cb("показывать первые предметы", self.item_enabled)
-        cb("показывать обувь", self.item_boots)
-
-        row = tk.Frame(self.body, bg=BG)
-        row.pack(fill="x", padx=14, pady=(2, 0))
-        tk.Label(row, text="сколько предметов", bg=BG, fg=MUTED,
-                 font=("Segoe UI", 9)).pack(side="left")
-        for n in (2, 3):
-            ttk.Radiobutton(row, text=str(n), value=n,
-                            variable=self.item_count).pack(side="left",
-                                                           padx=(8, 0))
-        tk.Label(self.body,
-                 text="две линии: мета по драфту + личная история. Лента "
-                      "lolalytics уточняет билд по твоей линии",
-                 bg=BG, fg=MUTED, font=("Segoe UI", 8),
-                 wraplength=self._w(), justify="left").pack(anchor="w",
-                                                            padx=14)
-
-        self.opacity = tk.DoubleVar()
-        self.opacity.set(float(self.config.window.get("opacity", 0.94)))
-        tk.Label(self.body, text="Прозрачность окна", bg=BG, fg=FG,
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14,
-                                                     pady=(10, 0))
-        tk.Scale(self.body, from_=0.5, to=1.0, resolution=0.02,
-                 orient="horizontal", variable=self.opacity, bg=BG, fg=FG,
-                 troughcolor=TXT_BG, activebackground=ACCENT,
-                 highlightthickness=0, bd=0).pack(fill="x", padx=14)
-
-        self.count_lbl = tk.Label(self.body, text="", bg=BG, fg=MUTED,
-                                  font=("Segoe UI", 8))
-        self.count_lbl.pack(anchor="w", padx=14)
-
-    def _build_client_section(self) -> None:
-        """Путь к папке с игрой.
-
-        Без него приложение ищет клиент через процесс, а если тот не запущен —
-        перебирает диски. Ручной путь избавляет от перебора раз и навсегда.
-        """
+    # ---- вкладка «Клиент» ----
+    def _tab_client(self, parent) -> None:
         from . import lcu
 
-        tk.Label(self.body, text="Папка с игрой (где LeagueClient.exe)",
-                 bg=BG, fg=FG, font=("Segoe UI", 10, "bold")).pack(
-                     anchor="w", padx=14, pady=(12, 0))
-
+        self._head(parent, "Папка с игрой (где LeagueClient.exe)")
+        self._hint(parent, "Пусто = искать автоматически: у запущенного "
+                           "клиента путь берётся из процесса, иначе — "
+                           "перебор дисков. Ручной путь сохраняется в "
+                           "data\\lol_path.txt.")
+        card = self._card(parent, top=10)
         self.league_path = tk.StringVar(
             value=str(lcu.detect_league_path() or ""))
-        row = tk.Frame(self.body, bg=BG)
-        row.pack(fill="x", padx=14, pady=(2, 2))
-        league_e = tk.Entry(row, textvariable=self.league_path, bg=TXT_BG,
-                             fg=FG, insertbackground=FG,
-                             font=("Consolas", 9), relief="flat")
-        attach_entry_menu(league_e)
-        league_e.pack(side="left", fill="x", expand=True)
+        row = tk.Frame(card, bg=PANEL)
+        row.pack(fill="x")
+        league_e = self._mk_entry(row, self.league_path,
+                                   font=("Consolas", 9))
+        league_e.pack(side="left", fill="x", expand=True, ipady=4)
 
         def browse():
             d = filedialog.askdirectory(
@@ -641,110 +885,152 @@ class SettingsWindow:
             self._client_status()
 
         for txt, cmd in (("Обзор…", browse), ("Найти сам", autodetect)):
-            b = tk.Label(row, text=txt, bg=TXT_BG, fg=FG, cursor="hand2",
-                         font=("Segoe UI", 9), padx=8, pady=3)
+            b = _flat_button(row, txt, cmd, bg=PANEL, padx=9, pady=4)
             b.pack(side="left", padx=(6, 0))
-            b.bind("<Button-1>", lambda e, c=cmd: c())
-
-        self.client_lbl = tk.Label(self.body, text="", bg=BG, fg=MUTED,
+        self.client_lbl = tk.Label(card, text="", bg=PANEL, fg=MUTED,
                                    font=("Segoe UI", 8), anchor="w",
-                                   justify="left", wraplength=self._w())
-        self.client_lbl.pack(fill="x", padx=14)
+                                   justify="left", wraplength=CONTENT_W - 24)
+        self.client_lbl.pack(fill="x", pady=(8, 0))
         self._client_status()
 
     def _client_status(self) -> None:
-        from . import lcu
-
         raw = self.league_path.get().strip()
         if not raw:
             self.client_lbl.configure(
-                text="путь не задан: клиент ищется автоматически при запущенном "
-                     "League, иначе раз в минуту перебором дисков",
+                text="путь не задан: клиент ищется автоматически при "
+                     "запущенном League, иначе раз в минуту перебором дисков",
                 fg=MUTED)
             return
         ok = (Path(raw) / "Lockfile").is_file()
         self.client_lbl.configure(
-            text=("найден Lockfile" if ok else
-                  "в этой папке нет Lockfile — проверь путь"),
+            text=("✓ найден Lockfile" if ok else
+                  "✗ в этой папке нет Lockfile — проверь путь"),
             fg=TONE_OK if ok else TONE_LOW)
 
-    # ---------------- данные ----------------
+    # ---------------- данные и пулы ----------------
     def _load(self) -> None:
         self.role.set(self.config.role)
         self.pool_role.set(self.config.role)
         self.role2.set(self.config.role2)
         self.pool_mode.set(self.config.pool_mode)
         self.hotkey.set(self.config.hotkey)
+        self.opacity.set(float(self.config.window.get("opacity", 0.94)))
+        self._on_pool_mode()
         self._load_pool()
         self._filter()
+        self._update_opacity_label()
 
     def _on_pool_mode(self, *_a) -> None:
-        if self.pool_mode.get() == "shared":
-            self.pool_section.pack_forget()
+        shared = self.pool_mode.get() == "shared"
+        self.pool_section.pack_forget()
+        self._shared_hint.pack_forget()
+        if shared:
+            self._shared_hint.pack(anchor="w", fill="x", pady=(2, 0))
         else:
-            self.pool_section.pack(fill="x", before=self._main_label)
-        self._load_pool()
+            self.pool_section.pack(fill="x")
+        self.search.set("")
+        self._refresh_chosen()
+        self._filter()
 
     def _load_pool(self) -> None:
-        """Мейны редактируемой роли в список выбранных."""
-        self.search.set("")
-        self.selected.clear()
-        if self.pool_mode.get() == "shared":
-            pool = self.config.data.get("pool") or []
-        else:
-            role = self.pool_role.get()
-            pool = self.config.pools.get(role)
-            if pool is None and role == self.config.role:
-                # плоский pool из старых версий наследуют мейны ручной роли
-                pool = self.config.pool
-        for name in (pool or []):
-            cid = ch.resolve(name, self.index)
-            if cid and cid in self.champs:
-                self.selected[cid] = self.champs[cid].name
+        """Перерисовать выбранный пул (черновик роли не сбрасывается)."""
+        if not hasattr(self, "listbox"):
+            return
+        try:
+            self.search.set("")
+        except Exception:                              # noqa: BLE001
+            pass
         self._refresh_chosen()
         self._filter()
 
     def _filter(self) -> None:
+        if not hasattr(self, "listbox"):
+            return
         q = self.search.get().strip().lower()
+        sel = self.selected
         self._current = []
         self.listbox.delete(0, "end")
-        for c in sorted(self.champs.values(), key=lambda c: c.name):
+        for c in sorted(self.champs.values(), key=lambda c: c.name.lower()):
             if q and q not in c.name.lower():
                 continue
             self._current.append(c.cid)
-            mark = "✓" if c.cid in self.selected else "  "
-            self.listbox.insert("end", f"{mark} {c.name}")
+            picked = c.cid in sel
+            self.listbox.insert("end",
+                                ("✓ " if picked else "    ") + c.name)
+            self.listbox.itemconfig("end",
+                                    foreground=TONE_HIGH if picked else FG)
 
     def _selection(self) -> list[int]:
         return [self._current[i] for i in self.listbox.curselection()]
 
     def _on_select(self, _evt=None) -> None:
-        self.btn_add.configure(
-            fg=ACCENT if len(self.selected) < MAX_POOL else TONE_LOW)
+        if not hasattr(self, "btn_add"):
+            return
+        full = len(self.selected) >= MAX_POOL
+        self.btn_add.configure(fg=TONE_LOW if full else
+                               (ACCENT if self.listbox.curselection()
+                                else FG))
 
     def _add(self, cids: list[int]) -> None:
-        room = MAX_POOL - len(self.selected)
-        if room <= 0:
-            return
-        for cid in cids[:room]:
-            self.selected[cid] = self.champs[cid].name
+        sel = self.selected
+        for cid in cids:
+            if len(sel) >= MAX_POOL:
+                break
+            if cid in self.champs and cid not in sel:
+                sel[cid] = self.champs[cid].name
         self._refresh_chosen()
         self._filter()
 
     def _remove(self) -> None:
+        sel = self.selected
         for cid in self._selection():
-            self.selected.pop(cid, None)
+            sel.pop(cid, None)
+        self._refresh_chosen()
+        self._filter()
+
+    def _remove_chosen_at(self, event) -> None:
+        try:
+            idx = self.chosen.nearest(event.y)
+        except Exception:                              # noqa: BLE001
+            return
+        items = list(self.selected.keys())
+        if 0 <= idx < len(items):
+            self.selected.pop(items[idx], None)
+            self._refresh_chosen()
+            self._filter()
+
+    def _remove_chosen_sel(self) -> None:
+        items = list(self.selected.keys())
+        for idx in sorted(self.chosen.curselection(), reverse=True):
+            if 0 <= idx < len(items):
+                self.selected.pop(items[idx], None)
         self._refresh_chosen()
         self._filter()
 
     def _refresh_chosen(self) -> None:
+        if not hasattr(self, "chosen"):
+            return
+        shared = (self.pool_mode.get() == "shared")
+        role = self.pool_role.get() or self.config.role
+        sel = self.selected
         self.chosen.delete(0, "end")
-        for cid, name in self.selected.items():
+        for name in sel.values():
             self.chosen.insert("end", name)
-        n = len(self.selected)
-        warn = "" if n >= 1 else "   ⚠ выбери хотя бы одного мейна"
+        n = len(sel)
+        if shared:
+            self.pool_title_lbl.configure(text="Общий пул для всех ролей")
+        else:
+            self.pool_title_lbl.configure(
+                text=f"Пул «{ROLE_RU.get(role, role)}»")
+        warn = "" if n >= 1 else "  ·  выбери хотя бы одного мейна"
         self.count_lbl.configure(
-            text=f"выбрано {n}/{MAX_POOL}{warn}")
+            text=f"выбрано {n}/{MAX_POOL}{warn}",
+            fg=TONE_LOW if n == 0 else MUTED)
+        self.chosen_title_lbl.configure(text=f"Выбранные ({n})")
+        try:
+            self._pool_tabs.refresh()
+        except Exception:                              # noqa: BLE001
+            pass
         self._on_select()
 
     # ---------------- сохранение ----------------
@@ -771,14 +1057,13 @@ class SettingsWindow:
                 return
 
         cfg = self.config
-        names = [self.selected[c] for c in self.selected]
         if self.pool_mode.get() == "shared":
-            cfg.set_shared_pool(names)
+            cfg.set_shared_pool(list(self.selected.values()))
         else:
-            # перезаписываем пул ТОЛЬКО редактируемой роли: пулы других ролей
-            # (лес, бот, …) должны пережить сохранение настроек
-            pools = dict(cfg.pools)
-            pools[self.pool_role.get()] = names
+            # сохраняем пулы ВСЕХ ролей из черновиков: правки в разных
+            # вкладках ролей не теряются
+            pools = {r: list(d.values())
+                     for r, d in self._pools_work.items() if d}
             cfg.set_pools(pools)
         cfg.data["role"] = self.role.get()
         cfg.data["role2"] = self.role2.get()
@@ -790,7 +1075,6 @@ class SettingsWindow:
             "show_count": max(1, min(5, int(self.item_count.get() or 3))),
         }
         cfg.window["opacity"] = round(float(self.opacity.get()), 2)
-        # 1.3: аккаунты, источники, прокси
         accounts = []
         for row in self._acc_rows:
             reg = row["region"].get().strip()
